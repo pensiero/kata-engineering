@@ -62,6 +62,8 @@ into the agent's global skills directory). Everything below is relative to it:
    it."), never the plan again. Your thread entries are news (what you tried,
    what changed after a reply), never the question, the plan or the findings
    restated. The page shows every field, so what is written twice is read twice.
+   The chat is no exception: what is on a card is never told again in chat
+   (see "Report in chat").
 6. **Write for the owner.** Titles and context in the owner's words, with the
    evidence, and numbers when there are numbers. Text fields and thread
    entries are Markdown: a list for a list, bold for what matters most, `code`
@@ -169,9 +171,9 @@ asked.
   still theirs, leave `for: me`: clearing `unread` puts the tag back.
 
 Clear `unread` (and `fresh`) on every item you processed, so neither you nor
-the owner sees it as unseen again. Then run `build`, and tell the owner in chat what you understood from each
-reply and what happens next. If a reply contradicts the project's own rules,
-say so rather than following it silently.
+the owner sees it as unseen again. Then run `build` and report as "Report in
+chat" says. If a reply contradicts the project's own rules, say so in chat
+rather than following it silently.
 
 ## Work an item
 
@@ -233,7 +235,23 @@ through this tracker. Run `tracker.py brief <file>`, then, in this order:
 
 Never a `draft`, a `for: me` item, or an item that needs the owner: when you
 need them, set the question and go on with the next item. When there is more than one
-session's work, take the top of it and tell the owner what is left.
+session's work, take the top of it, and end with the report below, which names what is left.
+
+### Report in chat
+
+The card is where the owner reads and acts; the chat is only the receipt.
+After working a tracker, or processing replies, say in a few short lines:
+
+- what moved, by item id and title (done, started, split, dropped);
+- which items now need the owner, by id and title, and nothing more about them;
+- what is left for another session;
+- the commit, and the page to open.
+
+Never retell in chat what a card says: no findings, plan, proposal, question
+or outcome, not even shortened. The owner reads it on the card, so writing it
+twice costs them the time to read it twice. If something matters that belongs
+on no card (a reply that reads as cut off, a clash with the project's rules, a
+problem outside the tracker), say only that, in a line.
 
 With an id, `/tracker work <file> <id>`: run `tracker.py show <file> <id>` and
 work that item only.
