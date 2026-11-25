@@ -5,7 +5,8 @@
    in a tracker can add markup or script to a page.
 
    The subset people and agents write in a note: paragraphs, where a single
-   line break stays a line break; lists, bulleted or numbered, nested by
+   line break stays a line break in a field and joins the lines in a plan
+   document, as a Markdown file wraps them; lists, bulleted or numbered, nested by
    indenting; headings (drawn at text size in a field, whose label is its
    heading, and by level in a plan document, class "doc");
    quotes; fenced code; pipe tables; a rule; and inline **bold**, *italic*,
@@ -61,10 +62,11 @@
     return out;
   }
 
-  /* Lines of a paragraph, each line break kept. */
+  /* Lines of a paragraph: a line break kept in a field, a space in a document. */
+  const soft = () => leveled ? document.createTextNode(" ") : el("br");
   function lines(into, list) {
     list.forEach((line, n) => {
-      if (n) into.append(el("br"));
+      if (n) into.append(soft());
       into.append(...inline(line.trim()));
     });
     return into;
@@ -129,7 +131,7 @@
       }
       if (m) break;                                // a less indented item belongs to an outer list
       if (li && width(src[i].match(/^\s*/)[0]) > base && !starts(src, i)) {   // a line carried on under its item
-        li.append(el("br"), ...inline(src[i].trim()));
+        li.append(soft(), ...inline(src[i].trim()));
         i++;
         continue;
       }
@@ -187,6 +189,42 @@
     try {
       return blocks(String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n"), el("div", { class: "md" + (cls ? " " + cls : "") }));
     } finally { leveled = false; }
+  };
+
+  /* A plan document, Markdown or HTML by its path: { title, html, draw() }.
+     Markdown is drawn as a document. An HTML file is the page itself, in a
+     frame sandboxed without an origin of its own: its scripts run, but it
+     cannot reach the page around it, the hub, or anything the browser keeps
+     for them. The frame takes the height of its page, which it reports, so
+     the reading view scrolls as one; the last height is kept per document so
+     a redraw does not jump. */
+  const heights = {};
+  const REPORT = "<script>(function(){var s=function(){parent.postMessage({kataDocHeight:Math.ceil(document.documentElement.getBoundingClientRect().height)},'*')};"
+    + "addEventListener('load',s);new ResizeObserver(s).observe(document.documentElement);s()})()<\/script>";
+  window.addEventListener("message", (e) => {
+    const h = e.data && e.data.kataDocHeight;
+    if (typeof h !== "number") return;
+    for (const f of document.querySelectorAll("iframe.docframe")) if (f.contentWindow === e.source) {
+      heights[f.dataset.doc] = Math.min(Math.max(h, 160), 20000);   // a page sized by the frame could grow forever
+      f.style.height = heights[f.dataset.doc] + 2 + "px";   // and its border
+    }
+  });
+  window.planDoc = function (text, path) {
+    const src = String(text == null ? "" : text);
+    if (/\.html$/i.test(path || "")) {
+      const d = new DOMParser().parseFromString(src, "text/html");   // parsed, never run, for its title
+      const head = d.querySelector("title") || d.querySelector("h1");
+      const title = head ? head.textContent.replace(/\s+/g, " ").trim() : "";
+      return { title, html: true, draw: () => {
+        const f = el("iframe", { class: "docframe", sandbox: "allow-scripts allow-popups allow-popups-to-escape-sandbox",
+          referrerpolicy: "no-referrer", title: title || path, "data-doc": path });
+        f.style.height = (heights[path] || 600) + 2 + "px";
+        f.srcdoc = src + REPORT;
+        return f;
+      } };
+    }
+    const m = window.markdownTitle(src);
+    return { title: m.title, html: false, draw: () => window.markdown(m.body, "doc") };
   };
 
   /* A plan document's title, its first "# " heading if it opens with one,

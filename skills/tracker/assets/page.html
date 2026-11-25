@@ -144,7 +144,7 @@ function section(label, text, cls = "") {
 
 function replyBox(it) {
   const ta = el("textarea", { id: "reply-" + it.id, "aria-label": "Reply about " + it.title,
-    placeholder: needsYou(it) && it.for !== "me" ? "Your answer" : it.for === "me" ? "What you did, or a note" : "Reply",
+    placeholder: needsYou(it) && it.for !== "me" ? "Your answer" : closed(it) ? "Why it should be reopened: a reply reopens it" : it.for === "me" ? "What you did, or a note" : "Reply",
     oninput: (e) => {
       if (e.target.value.trim()) drafts[it.id] = { text: e.target.value }; else delete drafts[it.id];
       saveDrafts(); renderOutbox();
@@ -159,14 +159,14 @@ function docLink(it) {
   const text = docs[it.doc];
   const link = text == null ? el("div", { class: "doclink gone" }, el("span", { class: "name" }, it.doc + " is not there"))
     : el("button", { type: "button", class: "doclink", onclick: () => { location.hash = "read=" + encodeURIComponent(it.id); } },
-      el("span", { class: "name" }, markdownTitle(text).title || it.doc), el("span", { class: "go" }, "Read"));
+      el("span", { class: "name" }, planDoc(text, it.doc).title || it.doc), el("span", { class: "go" }, "Read"));
   return el("div", {}, el("div", { class: "lbl" }, "Plan document"), link);
 }
 
 /* An item's plan document, with the items it covers and the item's question
    and reply box under it, so it can be answered while reading. */
 function readingView(it) {
-  const { title, body } = markdownTitle(docs[it.doc]);
+  const doc = planDoc(docs[it.doc], it.doc);
   const covers = items().filter((i) => i.doc === it.doc);
   const row = (i) => el("div", { class: "row " + i.status, "aria-current": i.id === it.id ? "true" : null, onclick: () => showItem(i.id) },
     el("span", { class: "dot " + i.status, title: STATUS[i.status] }), el("span", { class: "title" }, i.title),
@@ -174,8 +174,8 @@ function readingView(it) {
     el("span", { class: "where" }, i.id));
   return el("div", { class: "reading" },
     el("button", { type: "button", class: "back", onclick: () => showItem(it.id) }, "← " + it.title),
-    el("h2", {}, title || it.doc), el("p", { class: "src" }, it.doc),
-    markdown(body, "doc"),
+    el("h2", {}, doc.title || it.doc), el("p", { class: "src" }, it.doc),
+    doc.draw(),
     covers.length > 1 ? el("div", { class: "covers" }, el("div", { class: "lbl" }, "Items in this plan"), el("div", {}, covers.map(row))) : null,
     el("div", { class: "ask detail" },
       needsYou(it) && it.question ? section("Question for you", it.question, "question") : null,
@@ -214,6 +214,8 @@ function itemEl(it) {
       it.for === "me" ? el("span", { class: "flag me" }, "Yours") : null,
       openTab() === NEEDS ? el("span", { class: "flag" }, STATUS[it.status]) : needsYou(it) && it.for !== "me" ? el("span", { class: "flag needs" }, "Needs you") : null,
       it.status === "dropped" ? el("span", { class: "flag" }, STATUS.dropped) : null,
+      it.doc && docs[it.doc] != null && !closed(it) ? el("button", { type: "button", class: "flag plan", title: "Read its plan document",
+        onclick: (e) => { e.preventDefault(); location.hash = "read=" + encodeURIComponent(it.id); } }, "Plan") : null,
       el("span", { class: "where" }, it.id)),
     detail(it));
 }

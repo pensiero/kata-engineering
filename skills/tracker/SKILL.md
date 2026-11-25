@@ -145,7 +145,8 @@ arguments, starting "Replies to …"), or answers in chat directly.
    reply becomes a new item: `todo`, last, id `new-<n>`, the
    owner's first line (or first sentence) as its title and the rest as its context, `fresh` and `unread`. A reply marks
    its item `unread`, which answers a question, or reports on a `for: me` item
-   you left them, and takes the tag off; the status does not move.
+   you left them, and takes the tag off; the status does not move, except
+   that a reply on a closed item reopens it (`todo`).
 2. Process them (below).
 
 ## Process the owner's replies
@@ -167,6 +168,8 @@ asked.
   `context`: when you rewrite the title, put their line at the top of
   `context`, so their words stay on the item.
 - **It drops the item.** Move it to `dropped` with the reason as `outcome`.
+- **It reopened a closed item.** The reply says what is still wrong or
+  missing: work the item again from it, and close it with a new `outcome`.
 - **It is on a `for: me` item you left them.** If they did it, remove `for`
   and carry on with the work it unblocks, or close the item `done`. If it is
   still theirs, leave `for: me`: clearing `unread` puts the tag back.
@@ -195,7 +198,8 @@ rather than following it silently.
      (`kata register <path>`, when the `kata` command exists).
 - A plan too big for a card (sections, options compared, more than a
   screen) gets a plan document, `plans/<name>.md`, named for its topic
-  (`reference/schema.md`, "Plan documents"). Every item it covers points at it
+  (`reference/schema.md`, "Plan documents"); `plans/<name>.html` only when
+  the plan has to be seen (a layout, a chart, a mock-up). Every item it covers points at it
   with `doc`, and each one's `plan` says in a few lines what is that item's
   part, never the document again. When a reply changes the plan, revise the
   document and say what changed in a thread entry. When no open item points

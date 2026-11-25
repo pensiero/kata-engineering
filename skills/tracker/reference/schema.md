@@ -80,7 +80,7 @@ Each tracker's page sits beside it with the same name and an `.html` suffix.
 | `context` | | What is wrong or what is wanted, with the evidence. On an item the owner added: what they wrote after its first line (or after its first sentence, when that line is too long for a title), so nothing is said in both. |
 | `findings` | | What the agent found out, when finding out was the work: the answer to the owner's question, what an exploration turned up. Shown as "What was found". |
 | `plan` | | How it will be done, and any assumption made. For a `decision`, the agent's recommendation and its reasons. |
-| `doc` | | The plan document this item is part of: a Markdown file inside the project, its path relative to the repository's root, or to the tracker's folder outside a repository (`plans/<name>.md`). Several items may point at the same one. The page and the hub link it from the card and open it in a reading view; `check` and `build` refuse a path that is not there. |
+| `doc` | | The plan document this item is part of: a Markdown file (or an HTML one, see "Plan documents") inside the project, its path relative to the repository's root, or to the tracker's folder outside a repository (`plans/<name>.md`). Several items may point at the same one. The page and the hub link it from the card and open it in a reading view; `check` and `build` refuse a path that is not there. |
 | `question` | | The single open question for the owner, in one line naming the choice; the reasons are in `plan`, never repeated here. The only thing that reaches the owner: on a `todo` or `doing` item it means "Needs you". It stays on an answered item until the agent has read the answer and clears it. |
 | `thread` | | The conversation, oldest first. `at` is a full ISO timestamp. The owner's entries are added by `tracker.py reply`, from text copied off the page or said in chat; the agent's are news (what it tried, what changed after a reply), never another field restated. Append only. |
 | `decision` | | The settled answer, in one or two sentences. This is what stops a question being asked again. |
@@ -110,9 +110,19 @@ is a Markdown file in the project, `plans/<name>.md`, named for its topic, not
 for an item; a private tracker's go where the project keeps private files.
 Every item the plan covers points at it with `doc`, so a plan that splits
 into many items stays one document, listed with its items when read. Its
-headings keep their levels (`#` is the document's title). `build` embeds each
-document in the page, so the page still opens from disk alone; the hub reads
-them from the project.
+headings keep their levels (`#` is the document's title), and its lines may
+wrap: a single line break joins them, as in any Markdown file. `build` embeds
+each document in the page, so the page still opens from disk alone; the hub
+reads them from the project.
+
+When a plan has to be seen rather than read (a layout, a chart, a mock-up), it
+is an HTML file instead, `plans/<name>.html`, self-contained: nothing loaded
+from the network, its title in `<title>`. The page and the hub draw it as the
+page itself, in a frame sandboxed without an origin of its own, so its scripts
+run but cannot reach the page around it.
+
+Every open item with a plan document carries **Plan** on its row, which opens
+the document straight away.
 
 ## Status, and what moves it
 
@@ -134,7 +144,7 @@ are left out.
 | any | `done` | Finished; `outcome` and `refs` written | agent |
 | any | `dropped` | Not going to happen; `outcome` says why | agent, after the owner agrees |
 | any open | `done` / `dropped` | The owner archives it, with their reason if they give one | owner |
-| `done` / `dropped` | `todo` | The owner reopens it, saying why in the thread | owner |
+| `done` / `dropped` | `todo` | The owner reopens it, saying why in the thread: a reply on a closed item is that | owner |
 
 The tag moves without the stage:
 
@@ -164,7 +174,7 @@ when the action no longer applies:
 | promote a draft, or send a to-do back to draft | — |
 | move an item before another, or last | — |
 | rewrite the tracker's `title` and `summary` | — |
-| reply on any item | — |
+| reply on any item | on a closed item, the reply reopens it, as its reason |
 | rewrite or delete their reply | only while no agent has read it: the item is `unread` and no agent entry follows |
 | reopen a closed item | with a reason, unless it is their own to-do |
 | archive an open item as done or not doing | — |

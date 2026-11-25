@@ -310,6 +310,17 @@ class OwnerActions(unittest.TestCase):
         with self.assertRaises(tracker.Refused):
             tracker.reply(t, "GONE", "Hi")
 
+    def test_a_reply_on_a_closed_item_reopens_it_typed_or_pasted(self):
+        for how in ("typed", "pasted"):
+            t = sample(); it = t["items"][0]; it["status"] = "done"; it["outcome"] = "Shipped."
+            if how == "typed":
+                tracker.reply(t, it["id"], "Still broken on Safari.")
+            else:
+                tracker.add_replies(t, [(it["id"], "Still broken on Safari.")])
+            self.assertEqual(it["status"], "todo", how)
+            self.assertTrue(it["unread"], how)
+            self.assertEqual(it["thread"][-1]["text"], "Still broken on Safari.", how)
+
     def test_reopen_needs_a_reason_and_puts_it_in_the_thread(self):
         t = sample()
         with self.assertRaises(tracker.Refused):
@@ -567,11 +578,11 @@ class Page(unittest.TestCase):
 
 
 class PlanDocuments(unittest.TestCase):
-    def test_a_doc_is_a_markdown_path_inside_the_project(self):
-        for good in ("plans/rates.md", "personal/plans/a b.md"):
+    def test_a_doc_is_a_markdown_or_html_path_inside_the_project(self):
+        for good in ("plans/rates.md", "personal/plans/a b.md", "plans/layout.html"):
             t = sample(); t["items"][0]["doc"] = good
             self.assertEqual(tracker.problems(t), [], good)
-        for bad in ("../rates.md", "/etc/rates.md", "plans/../../x.md", "plans/rates.txt", 3):
+        for bad in ("../rates.md", "/etc/rates.md", "plans/../../x.md", "plans/rates.txt", "../x.html", "plans/x.htm", 3):
             t = sample(); t["items"][0]["doc"] = bad
             self.assertTrue(any("'doc'" in p for p in tracker.problems(t)), bad)
 

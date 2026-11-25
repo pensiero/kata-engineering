@@ -202,6 +202,12 @@ table.mini td:first-child, table.mini th:first-child { text-align: left; }
 .reading .covers { margin-top: 32px; }
 .reading .covers .lbl, .reading .ask .lbl { font-size: var(--t-s); font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .reading .ask { margin-top: 24px; }
+/* An HTML plan document: its own page, as tall as it is, on white. */
+.docframe { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+/* On a row, the way straight to the item's plan document. */
+.flag.plan { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); color: var(--accent); font: inherit; font-size: var(--t-s); font-weight: 600; cursor: pointer; }
+.flag.plan:hover { border-color: var(--accent); }
 .empty { color: var(--muted); padding: 16px 24px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

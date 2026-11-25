@@ -55,7 +55,7 @@ REPLY_RE = re.compile(r"^\[([A-Za-z0-9_\-.~:@+]{1,64})\]\s?(.*)$")
 NEW = "new"           # the reply id the page uses for a new item; never an item's id
 MAX_NEW_TITLE = 80
 # A plan document: Markdown, inside the project, named by a relative path.
-DOC_RE = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[^\\\0]+\.md$")
+DOC_RE = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[^\\\0]+\.(?:md|html)$")
 SENTENCE = re.compile(r"(.+?[.!?])\s+(?=[A-Z0-9(\"'*`])")   # a first sentence, not "e.g. this"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 TEMPLATE = ASSETS / "page.html"
@@ -165,8 +165,8 @@ def problems(t):
                 out.append(f"{where}: '{flag}' must be true or false.")
         doc = it.get("doc", "")
         if not isinstance(doc, str) or (doc and not DOC_RE.match(doc)):
-            out.append(f"{where}: 'doc' must be the path of a Markdown file inside the project, "
-                       "relative to its folder (plans/<name>.md).")
+            out.append(f"{where}: 'doc' must be the path of a Markdown or HTML file inside the project, "
+                       "relative to its folder (plans/<name>.md, or .html).")
         if not isinstance(it.get("spawned", ""), str):
             out.append(f"{where}: 'spawned' must be the path of the tracker it grew into.")
         blocked = it.get("blocked_by", [])
@@ -399,6 +399,12 @@ def pending(it):
     return bool(it.get("unread")) and it["status"] != "draft"
 
 
+def reopen_on_reply(it):
+    """A reply on a closed item reopens it: replying is saying it is not over."""
+    if it["status"] in CLOSED:
+        it["status"] = "todo"
+
+
 def mark_unread(it):
     """Flag what the owner wrote for the agent to read. Not on a draft, nor on
     a to-do the owner added for themselves that no agent has touched (`fresh`):
@@ -521,6 +527,7 @@ def reply(t, iid, text):
     if not text.strip():
         raise Refused("A reply needs some text.")
     it.setdefault("thread", []).append({"by": "owner", "at": now_iso(), "text": text.strip()})
+    reopen_on_reply(it)
     mark_unread(it)
     touch(it)
 
@@ -626,8 +633,8 @@ def add_replies(t, replies, at=None):
     "new" becomes a new item. A reply already in the thread word for word (for
     a new item: among the owner's unseen items) is skipped, so pasting the
     same text twice is harmless. A reply answers the item's question, so it no
-    longer needs the owner; its status does not move, and deciding what the reply
-    means is the agent's job. Returns (added [(id, text)], unknown ids)."""
+    longer needs the owner; its status does not move, except that a reply on a
+    closed item reopens it, and deciding what the reply means is the agent's job. Returns (added [(id, text)], unknown ids)."""
     by_id = {i["id"]: i for i in t["items"]}
     added, unknown = [], []
     for iid, text in replies:
@@ -643,6 +650,7 @@ def add_replies(t, replies, at=None):
         if any(m.get("by") == "owner" and m.get("text", "").strip() == text for m in thread):
             continue
         thread.append({"by": "owner", "at": at or now_iso(), "text": text})
+        reopen_on_reply(item)
         mark_unread(item)
         item["updated"] = date.today().isoformat()
         added.append((iid, text))
