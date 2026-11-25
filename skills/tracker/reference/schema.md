@@ -177,6 +177,18 @@ What the owner has opened is not in the file: the hub keeps it in
 `~/.kata/seen.json`, a page in its browser (`build` embeds each item's mark).
 The first time either sees a tracker, everything in it counts as read.
 
+Each keeps, beside the mark, what the card showed when the owner opened it
+(`snapshot` in `tracker.py`: the same fields, and the number of agent thread
+entries), so a card an agent changed since shows what changed (`changes.js`):
+a changed part carries the indigo bar, its added words marked and its
+removed words struck through (or a **Before** toggle, when it was rewritten
+too much for that); a part that is new or gone says so; new agent entries
+carry the bar; a status that moved says what it was; what did not change is
+grey, and folds to its first lines when longer. The marks stay while the card
+stays open. Every card has one order: context, what was found, the plan,
+what was decided and done, the conversation, and last the question, above
+the reply box.
+
 ## Who writes what
 
 The owner writes intents; the agent writes the record. The owner's writes

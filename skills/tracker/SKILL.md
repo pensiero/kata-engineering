@@ -115,6 +115,11 @@ from disk in any browser and reloads it after the agent rebuilds.
   and is listed under Unread, the other filter beside Needs you, until they
   open it or mark the whole tracker read. Their own replies and actions never
   do. So a change you make is news to them: make it worth reading.
+- Opening such an item shows what changed since they last read it: each
+  changed field marked word by word, new agent entries and a moved status
+  flagged, the rest greyed. So when a reply changes the work, rewrite the
+  fields to what is true now (never "Update:" lines added to a field), and
+  let a thread entry say only what the change cannot: why, or what you tried.
 - Each item that needs the owner has a reply box; other items take replies inside their
   conversation. Below the list, "Something new?" takes new items, one per
   paragraph. What the owner types is kept in that browser only.

@@ -62,6 +62,7 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets"
 TEMPLATE = ASSETS / "page.html"
 STYLE = ASSETS / "style.css"      # shared with the Kata hub
 MARKDOWN = ASSETS / "markdown.js" # shared with the Kata hub
+CHANGES = ASSETS / "changes.js"   # shared with the Kata hub: what changed on a card
 
 STATUS_LABEL = {"draft": "Draft", "todo": "To do", "doing": "In progress", "done": "Done", "dropped": "Not doing"}
 BRIEF_LIST = 5        # items per list in `brief`
@@ -290,6 +291,10 @@ SHOWN = ("title", "kind", "status", "for", "context", "findings", "plan", "doc",
          "decision", "outcome", "refs", "table", "blocked_by", "spawned")
 
 
+def agent_entries(it):
+    return [m for m in it.get("thread") or [] if isinstance(m, dict) and m.get("by") != "owner"]
+
+
 def mark(it):
     """A short token that changes whenever an agent changes what an item's card
     shows; the page and the hub compare it with the one the owner last opened
@@ -298,8 +303,18 @@ def mark(it):
     if it.get("fresh"):
         return ""
     shown = {k: it[k] for k in SHOWN if it.get(k) not in (None, "", [], {})}
-    shown["thread"] = [m for m in it.get("thread") or [] if isinstance(m, dict) and m.get("by") != "owner"]
+    shown["thread"] = agent_entries(it)
     return hashlib.sha1(json.dumps(shown, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
+
+
+def snapshot(it):
+    """What an item's card shows, as the owner read it: kept when they open it,
+    so the next time an agent has changed it the card can show what changed
+    (`changes.js`, which keeps the same fields). The conversation is kept as
+    the number of agent entries: the ones after it are new."""
+    shown = {k: it[k] for k in SHOWN if it.get(k) not in (None, "", [], {})}
+    shown["thread"] = len(agent_entries(it))
+    return shown
 
 
 def build_page(t, source, docs=None):
@@ -312,6 +327,7 @@ def build_page(t, source, docs=None):
     return (TEMPLATE.read_text(encoding="utf-8")
             .replace("/*__TRACKER_STYLE__*/", STYLE.read_text(encoding="utf-8"))
             .replace("/*__TRACKER_MARKDOWN__*/", MARKDOWN.read_text(encoding="utf-8"))
+            .replace("/*__TRACKER_CHANGES__*/", CHANGES.read_text(encoding="utf-8"))
             .replace("__TRACKER_TITLE__", html.escape(t["title"]))
             .replace("__TRACKER_DATA__", data))
 

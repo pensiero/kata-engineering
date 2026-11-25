@@ -154,7 +154,9 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .tab .flag .n { color: inherit; }
 .tab-gap { flex: none; width: 1px; margin: 10px 0 11px; background: var(--line); }
 
-/* An item's detail: context, plan, the question, the conversation. */
+/* An item's detail, in one order on every card: what was asked, what was
+   found, the plan, what was decided and done, the conversation, and last the
+   question, just above the reply box. */
 .detail { display: flex; flex-direction: column; gap: 16px; }
 .detail .lbl { font-size: var(--t-s); font-weight: 600; color: var(--muted); margin-bottom: 3px; }
 .detail .text { max-width: 68ch; overflow-wrap: anywhere; }
@@ -173,6 +175,26 @@ table.mini td, table.mini th { padding: 3px 14px 3px 0; text-align: right; }
 table.mini th { font-weight: 600; color: var(--muted); }
 table.mini td:first-child, table.mini th:first-child { text-align: left; }
 .tw { overflow-x: auto; }
+
+/* What changed on a card since the owner last opened it (changes.js): the
+   unread row's indigo bar down a part's left edge, added words on indigo,
+   removed words struck through. What did not change is grey, and folds to
+   its first lines when longer, opening on a click. */
+.part.changed, .msg.fresh { position: relative; }
+.part.changed::before { content: ""; position: absolute; left: -14px; top: 1px; bottom: 1px; width: 3px; border-radius: 2px; background: var(--accent); }
+.msg.fresh { border-color: var(--accent); }
+.change-tag { margin-left: 8px; color: var(--accent); }
+.lbl .before { height: auto; margin-left: 8px; font-size: var(--t-s); font-weight: 600; }
+ins.now { text-decoration: none; background: var(--accent-soft); border-radius: 2px; box-shadow: 0 0 0 1px var(--accent-soft); }
+del.was { color: var(--muted); text-decoration: line-through; }
+.part.removed .md, .was-text { color: var(--muted); }
+.part.removed .md { text-decoration: line-through; }
+.was-text { margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--line); }
+.part.same .md { color: var(--muted); }
+.part.folded { cursor: pointer; }
+.part.folded .md { max-height: 4.5em; overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent); }
+.status-was { color: var(--muted); text-decoration: line-through; }
 
 /* Markdown in a field or a reply (markdown.js): the text's own size and
    colours, blocks a short step apart, a heading no bigger than its text. */

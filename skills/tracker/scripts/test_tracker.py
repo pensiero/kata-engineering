@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -91,6 +92,29 @@ class Mark(unittest.TestCase):
         page = tracker.build_page(t, "TRACKER.json")
         data = json.loads(page.split('id="tracker-data">', 1)[1].split("</script>", 1)[0])
         self.assertEqual(data["marks"], {i["id"]: tracker.mark(i) for i in t["items"]})
+
+
+class Snapshot(unittest.TestCase):
+    """What a card showed when the owner opened it, so the next change can be shown."""
+
+    def test_it_keeps_what_the_card_shows_and_counts_the_agents_entries(self):
+        it = sample()["items"][1]
+        it["thread"] = [{"by": "agent", "at": "x", "text": "A"}, {"by": "owner", "at": "y", "text": "B"}]
+        it["updated"], it["unread"], it["plan"] = "2030-01-01", True, ""
+        s = tracker.snapshot(it)
+        self.assertEqual(s["thread"], 1)
+        self.assertEqual(s["title"], it["title"])
+        self.assertFalse({"updated", "unread", "plan"} & set(s), "dates, flags and empty fields are not shown")
+
+    def test_changes_js_reads_the_same_fields(self):
+        js = tracker.CHANGES.read_text(encoding="utf-8")
+        fields = re.search(r"const SHOWN = \[(.*?)\];", js, re.S).group(1)
+        self.assertEqual(tuple(re.findall(r'"(\w+)"', fields)), tracker.SHOWN)
+
+    def test_the_page_carries_changes_js(self):
+        page = tracker.build_page(sample(), "TRACKER.json")
+        self.assertIn("window.cardChanges", page)
+        self.assertNotIn("__TRACKER_CHANGES__", page)
 
 
 class Replies(unittest.TestCase):
