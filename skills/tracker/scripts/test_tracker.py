@@ -566,6 +566,53 @@ class Page(unittest.TestCase):
             self.assertIn("Yes.", (Path(d) / "TRACKER.html").read_text())
 
 
+class PlanDocuments(unittest.TestCase):
+    def test_a_doc_is_a_markdown_path_inside_the_project(self):
+        for good in ("plans/rates.md", "personal/plans/a b.md"):
+            t = sample(); t["items"][0]["doc"] = good
+            self.assertEqual(tracker.problems(t), [], good)
+        for bad in ("../rates.md", "/etc/rates.md", "plans/../../x.md", "plans/rates.txt", 3):
+            t = sample(); t["items"][0]["doc"] = bad
+            self.assertTrue(any("'doc'" in p for p in tracker.problems(t)), bad)
+
+    def test_the_page_embeds_each_document_once_and_build_refuses_a_missing_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / ".git").mkdir()
+            (Path(d) / "trackers").mkdir()
+            path = Path(d) / "trackers" / "rates.json"
+            t = sample()
+            t["items"][0]["doc"] = t["items"][1]["doc"] = "plans/rates.md"
+            tracker.save(path, t)
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(tracker.main(["build", str(path)]), 1)
+            self.assertIn("plans/rates.md", err.getvalue())
+            (Path(d) / "plans").mkdir()
+            (Path(d) / "plans" / "rates.md").write_text("# Rates\n\nThe plan.\n")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(tracker.main(["build", str(path)]), 0)
+            page = (Path(d) / "trackers" / "rates.html").read_text()
+            data = json.loads(page.split('id="tracker-data">', 1)[1].split("</script>", 1)[0])
+            self.assertEqual(data["docs"], {"plans/rates.md": "# Rates\n\nThe plan.\n"})
+            # Editing the document alone makes the page stale, and brief rebuilds it.
+            (Path(d) / "plans" / "rates.md").write_text("# Rates\n\nA better plan.\n")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                tracker.main(["brief", str(path)])
+            self.assertIn("Rebuilt", out.getvalue())
+            self.assertIn("A better plan.", (Path(d) / "trackers" / "rates.html").read_text())
+
+    def test_a_document_is_never_read_from_outside_the_project(self):
+        with tempfile.TemporaryDirectory() as outside, tempfile.TemporaryDirectory() as d:
+            (Path(d) / ".git").mkdir()
+            (Path(outside) / "secret.md").write_text("secret")
+            os.symlink(outside, Path(d) / "plans")
+            t = sample(); t["items"][0]["doc"] = "plans/secret.md"
+            self.assertEqual(tracker.read_docs(t, Path(d) / "TRACKER.json"), {"plans/secret.md": None})
+
+    def test_render_names_the_document(self):
+        t = sample(); t["items"][0]["doc"] = "plans/rates.md"
+        self.assertIn("Plan document: plans/rates.md", tracker.render(t))
+
+
 class Render(unittest.TestCase):
     def test_render_shows_questions_and_outcomes(self):
         md = tracker.render(sample())

@@ -27,6 +27,9 @@ details.item .detail textarea { background: var(--surface); }
 .outbox .btn { background: var(--paper); color: var(--ink); border-color: var(--paper); margin-left: auto; }
 .outbox textarea { flex-basis: 100%; min-height: 120px; }
 .foot { margin-top: 32px; color: var(--muted); font-size: var(--t-s); }
+/* A plan document, read in place of the list. */
+.reading { padding: 20px 24px 24px; }
+.reading .row[aria-current="true"] { background: var(--accent-soft); }
 @media (max-width: 560px) { .wrap { padding-top: 24px; } .row .where { display: none; } }
 </style>
 </head>
@@ -61,6 +64,8 @@ const closedAt = (it) => it.closed || it.updated || it.created || "";
 const NEW = "new";         // tracker.py turns "[new] …" into a new item
 
 let state = null, source = "", tab = "";
+let docs = {};             // plan document path -> its text, or null when it was not there at build
+let reading = null;        // the id of the item whose plan document is open (#read=<id>)
 try { tab = localStorage.getItem("trackerTab") || ""; } catch (e) {}
 /* Replies typed here and not yet seen in the rebuilt tracker. They live in
    this browser only (keyed by this file's path) and leave it only when
@@ -148,6 +153,42 @@ function replyBox(it) {
   return ta;
 }
 
+/* The link from a card to its plan document, titled by the document's own heading. */
+function docLink(it) {
+  if (!it.doc) return null;
+  const text = docs[it.doc];
+  const link = text == null ? el("div", { class: "doclink gone" }, el("span", { class: "name" }, it.doc + " is not there"))
+    : el("button", { type: "button", class: "doclink", onclick: () => { location.hash = "read=" + encodeURIComponent(it.id); } },
+      el("span", { class: "name" }, markdownTitle(text).title || it.doc), el("span", { class: "go" }, "Read"));
+  return el("div", {}, el("div", { class: "lbl" }, "Plan document"), link);
+}
+
+/* An item's plan document, with the items it covers and the item's question
+   and reply box under it, so it can be answered while reading. */
+function readingView(it) {
+  const { title, body } = markdownTitle(docs[it.doc]);
+  const covers = items().filter((i) => i.doc === it.doc);
+  const row = (i) => el("div", { class: "row " + i.status, "aria-current": i.id === it.id ? "true" : null, onclick: () => showItem(i.id) },
+    el("span", { class: "dot " + i.status, title: STATUS[i.status] }), el("span", { class: "title" }, i.title),
+    needsYou(i) && i.for !== "me" ? el("span", { class: "flag needs" }, "Needs you") : null,
+    el("span", { class: "where" }, i.id));
+  return el("div", { class: "reading" },
+    el("button", { type: "button", class: "back", onclick: () => showItem(it.id) }, "← " + it.title),
+    el("h2", {}, title || it.doc), el("p", { class: "src" }, it.doc),
+    markdown(body, "doc"),
+    covers.length > 1 ? el("div", { class: "covers" }, el("div", { class: "lbl" }, "Items in this plan"), el("div", {}, covers.map(row))) : null,
+    el("div", { class: "ask detail" },
+      needsYou(it) && it.question ? section("Question for you", it.question, "question") : null,
+      it.for === "me" && it.fresh ? null : replyBox(it)));
+}
+
+/* Back to the list, on the tab that holds the item, with it open. */
+function showItem(id) {
+  const it = items().find((i) => i.id === id);
+  if (it) tab = needsYou(it) ? NEEDS : stageOf(it);
+  location.hash = encodeURIComponent(id);
+}
+
 function detail(it) {
   const thread = (it.thread || []).map((m) => el("div", { class: "msg " + m.by },
     el("span", { class: "who" }, (m.by === "owner" ? "You" : "Agent") + ", " + when(m.at)), markdown(m.text)));
@@ -157,7 +198,7 @@ function detail(it) {
   return el("div", { class: "detail" },
     section("Context", contextOf(it)), section("What was found", it.findings), table,
     section(needsYou(it) ? "Question for you" : "You were asked", it.question, needsYou(it) ? "question" : ""),
-    section("Plan", it.plan), section("Decided", it.decision),
+    docLink(it), section("Plan", it.plan), section("Decided", it.decision),
     section(it.status === "dropped" ? "Why not" : it.status === "done" ? "What was done" : "Progress", it.outcome),
     (it.refs || []).length ? el("p", { class: "refs" }, it.refs.join(", ")) : null,
     thread.length ? el("div", { class: "thread" }, thread) : null,
@@ -217,6 +258,14 @@ function render() {
   renderHead(); renderOutbox();
   const focused = document.activeElement && document.activeElement.id;
   const caret = focused && document.activeElement.selectionStart;
+  const doc = reading && items().find((i) => i.id === reading && i.doc && docs[i.doc] != null);
+  $("tabs").hidden = $("about").hidden = !!doc;
+  if (!doc) $("about").hidden = !state.summary;
+  if (doc) {
+    $("list").replaceChildren(readingView(doc));
+    if (focused) { const f = document.getElementById(focused); if (f) { f.focus(); try { f.setSelectionRange(caret, caret); } catch (e) {} } }
+    return;
+  }
   const open = openTab();
   const rows = items().filter((i) => inTab(i, open));
   if (open === "archive") rows.sort((a, b) => closedAt(b).localeCompare(closedAt(a)));   // newest first
@@ -226,8 +275,18 @@ function render() {
 
 try {
   const data = JSON.parse($("tracker-data").textContent);
-  state = data.tracker; source = data.source || "the tracker file";
-  forgetMerged(); newBox(); render();
+  state = data.tracker; source = data.source || "the tracker file"; docs = data.docs || {};
+  /* #read=<id> opens that item's plan document; #<id> shows the item, open. */
+  const route = () => {
+    const h = decodeURIComponent(location.hash.slice(1));
+    reading = h.startsWith("read=") ? h.slice(5) : null;
+    render();
+    if (reading) { window.scrollTo(0, 0); return; }
+    const d = h && document.getElementById(h);
+    if (d && d.tagName === "DETAILS") { d.open = true; d.scrollIntoView({ block: "start" }); }
+  };
+  window.addEventListener("hashchange", route);
+  forgetMerged(); newBox(); route();
 } catch (e) {
   $("list").replaceChildren(el("p", { class: "empty" }, "This is the template. Open the page that `tracker.py build` writes next to a tracker."));
 }

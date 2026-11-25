@@ -50,6 +50,7 @@ Each tracker's page sits beside it with the same name and an `.html` suffix.
   "context": "What is true now and why it matters, with the evidence.",
   "findings": "",
   "plan": "What the agent will do, including any assumption it is making.",
+  "doc": "plans/holding-rates.md",
   "question": "The one choice left to the owner, in one line.",
   "thread": [
     { "by": "agent", "at": "2026-10-05T15:04:42Z", "text": "…" },
@@ -79,6 +80,7 @@ Each tracker's page sits beside it with the same name and an `.html` suffix.
 | `context` | | What is wrong or what is wanted, with the evidence. On an item the owner added: what they wrote after its first line (or after its first sentence, when that line is too long for a title), so nothing is said in both. |
 | `findings` | | What the agent found out, when finding out was the work: the answer to the owner's question, what an exploration turned up. Shown as "What was found". |
 | `plan` | | How it will be done, and any assumption made. For a `decision`, the agent's recommendation and its reasons. |
+| `doc` | | The plan document this item is part of: a Markdown file inside the project, its path relative to the repository's root, or to the tracker's folder outside a repository (`plans/<name>.md`). Several items may point at the same one. The page and the hub link it from the card and open it in a reading view; `check` and `build` refuse a path that is not there. |
 | `question` | | The single open question for the owner, in one line naming the choice; the reasons are in `plan`, never repeated here. The only thing that reaches the owner: on a `todo` or `doing` item it means "Needs you". It stays on an answered item until the agent has read the answer and clears it. |
 | `thread` | | The conversation, oldest first. `at` is a full ISO timestamp. The owner's entries are added by `tracker.py reply`, from text copied off the page or said in chat; the agent's are news (what it tried, what changed after a reply), never another field restated. Append only. |
 | `decision` | | The settled answer, in one or two sentences. This is what stops a question being asked again. |
@@ -100,6 +102,17 @@ quotes, fenced code, pipe tables, **bold**, *italic*, ~~struck~~, `code` and
 links to web pages or email addresses. Titles, the tracker's `title` and
 `summary`, and `refs` are plain text. Use what helps the owner read: a list
 for a list, bold for the one word that matters, `code` for a file or command.
+
+### Plan documents
+
+A plan too big for a card (sections, options compared, more than a screen)
+is a Markdown file in the project, `plans/<name>.md`, named for its topic, not
+for an item; a private tracker's go where the project keeps private files.
+Every item the plan covers points at it with `doc`, so a plan that splits
+into many items stays one document, listed with its items when read. Its
+headings keep their levels (`#` is the document's title). `build` embeds each
+document in the page, so the page still opens from disk alone; the hub reads
+them from the project.
 
 ## Status, and what moves it
 

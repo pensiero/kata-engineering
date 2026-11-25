@@ -54,6 +54,8 @@ ID_RE = re.compile(r"^[A-Za-z0-9_\-.~:@+]{1,64}$")
 REPLY_RE = re.compile(r"^\[([A-Za-z0-9_\-.~:@+]{1,64})\]\s?(.*)$")
 NEW = "new"           # the reply id the page uses for a new item; never an item's id
 MAX_NEW_TITLE = 80
+# A plan document: Markdown, inside the project, named by a relative path.
+DOC_RE = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[^\\\0]+\.md$")
 SENTENCE = re.compile(r"(.+?[.!?])\s+(?=[A-Z0-9(\"'*`])")   # a first sentence, not "e.g. this"
 ASSETS = Path(__file__).resolve().parent.parent / "assets"
 TEMPLATE = ASSETS / "page.html"
@@ -161,6 +163,10 @@ def problems(t):
         for flag in ("fresh", "unread"):
             if not isinstance(it.get(flag, False), bool):
                 out.append(f"{where}: '{flag}' must be true or false.")
+        doc = it.get("doc", "")
+        if not isinstance(doc, str) or (doc and not DOC_RE.match(doc)):
+            out.append(f"{where}: 'doc' must be the path of a Markdown file inside the project, "
+                       "relative to its folder (plans/<name>.md).")
         if not isinstance(it.get("spawned", ""), str):
             out.append(f"{where}: 'spawned' must be the path of the tracker it grew into.")
         blocked = it.get("blocked_by", [])
@@ -227,6 +233,8 @@ def render(t, status=None):
                 lines += under("Question", i["question"])
             if i.get("decision"):
                 lines += under("Decided", i["decision"])
+            if i.get("doc"):
+                lines += under("Plan document", i["doc"])
             if s in CLOSED:
                 lines += under(STATUS_LABEL[s], i["outcome"])
         lines.append("")
@@ -239,10 +247,47 @@ def page_path(path):
     return Path(path).with_suffix(".html")
 
 
-def build_page(t, source):
-    """The page for tracker `t`: the template with the tracker embedded.
-    Deterministic, so rebuilding an unchanged tracker leaves git clean."""
-    data = json.dumps({"source": source, "tracker": t}, ensure_ascii=False, indent=1)
+def project_root(path):
+    """The folder a tracker's paths are relative to: its repository's root, or
+    the tracker's own folder outside a repository."""
+    p = Path(path).resolve()
+    for root in p.parents:
+        if (root / ".git").exists():
+            return root
+    return p.parent
+
+
+def doc_paths(t):
+    """The plan documents the items point at, each once, in order."""
+    return sorted({i["doc"] for i in t.get("items", []) if isinstance(i, dict) and isinstance(i.get("doc"), str) and DOC_RE.match(i["doc"])})
+
+
+def read_docs(t, path):
+    """{doc: its text, or None when it is not there} for the tracker at `path`.
+    A document is read only from inside the project, links followed included."""
+    root = project_root(path)
+    out = {}
+    for doc in doc_paths(t):
+        f = (root / doc).resolve()
+        try:
+            out[doc] = f.read_text(encoding="utf-8") if f.is_relative_to(root) and f.is_file() else None
+        except (OSError, UnicodeDecodeError):
+            out[doc] = None
+    return out
+
+
+def doc_problems(t, path):
+    """The plan documents an item points at that are not there."""
+    return [f"Plan document '{doc}' is not there; items pointing at it: "
+            + ", ".join(i["id"] for i in t["items"] if i.get("doc") == doc) + "."
+            for doc, text in read_docs(t, path).items() if text is None]
+
+
+def build_page(t, source, docs=None):
+    """The page for tracker `t`: the template with the tracker and its plan
+    documents embedded. Deterministic, so rebuilding an unchanged tracker
+    leaves git clean."""
+    data = json.dumps({"source": source, "tracker": t, "docs": docs or {}}, ensure_ascii=False, indent=1)
     data = data.replace("<", "\\u003c")     # "<" only occurs inside strings; keeps </script> out
     return (TEMPLATE.read_text(encoding="utf-8")
             .replace("/*__TRACKER_STYLE__*/", STYLE.read_text(encoding="utf-8"))
@@ -255,15 +300,12 @@ def repo_relative(path):
     """The tracker's path inside its repository, as the page names it in the
     replies it copies. Never absolute: the page is committed."""
     p = Path(path).resolve()
-    for root in p.parents:
-        if (root / ".git").exists():
-            return p.relative_to(root).as_posix()
-    return p.name
+    return p.relative_to(project_root(p)).as_posix()
 
 
 def write_page(path, t):
     out = page_path(path)
-    out.write_text(build_page(t, repo_relative(path)), encoding="utf-8")
+    out.write_text(build_page(t, repo_relative(path), read_docs(t, path)), encoding="utf-8")
     return out
 
 
@@ -273,7 +315,7 @@ def refresh_page(path, t):
     Returns the page's path when it was rewritten."""
     out = page_path(path)
     try:
-        if out.read_text(encoding="utf-8") == build_page(t, repo_relative(path)):
+        if out.read_text(encoding="utf-8") == build_page(t, repo_relative(path), read_docs(t, path)):
             return None
     except OSError:
         pass
@@ -703,6 +745,8 @@ def main(argv=None):
 
     t = load(args.path)
     issues = problems(t)
+    if args.cmd in ("check", "build") and not issues:
+        issues = doc_problems(t, args.path)
     if args.cmd == "check" or issues:
         for msg in issues:
             print(f"- {msg}", file=sys.stderr)

@@ -177,6 +177,31 @@ table.mini td:first-child, table.mini th:first-child { text-align: left; }
 .md table { border-collapse: collapse; font-size: var(--t-s); }
 .md th, .md td { padding: 3px 14px 3px 0; text-align: left; vertical-align: top; }
 .md th { font-weight: 600; color: var(--muted); }
+/* A plan document, read at a book's measure: its headings by level, on the
+   same four sizes, and its blocks a little further apart than a field's. */
+.md.doc { max-width: 66ch; overflow-wrap: anywhere; }
+.md.doc > * + * { margin-top: 12px; }
+.md.doc h2, .md.doc h3, .md.doc h4 { margin-top: 28px; }
+.md.doc h2 { font: 500 var(--t-l)/1.3 var(--display); }
+.md.doc h3 { font: 600 var(--t-m)/1.45 var(--ui); }
+.md.doc h4 { font: 600 var(--t-m)/1.45 var(--ui); color: var(--muted); }
+.md.doc > :first-child { margin-top: 0; }
+/* The link from a card to its plan document, and the document's own head. */
+.doclink { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; cursor: pointer;
+  border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); font: inherit;
+  transition: border-color .12s; }
+.doclink:hover { border-color: var(--accent); }
+.doclink .name { flex: 1; min-width: 0; font-weight: 500; }
+.doclink .go { color: var(--accent); font-size: var(--t-s); flex: none; }
+.doclink.gone { cursor: default; color: var(--muted); }
+.doclink.gone:hover { border-color: var(--line); }
+.reading .back { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; cursor: pointer;
+  color: var(--accent); font: inherit; font-size: var(--t-s); }
+.reading .back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.reading .src { color: var(--muted); font-size: var(--t-s); margin: 4px 0 24px; overflow-wrap: anywhere; }
+.reading .covers { margin-top: 32px; }
+.reading .covers .lbl, .reading .ask .lbl { font-size: var(--t-s); font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.reading .ask { margin-top: 24px; }
 .empty { color: var(--muted); padding: 16px 24px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

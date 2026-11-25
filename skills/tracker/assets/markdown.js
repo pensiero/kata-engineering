@@ -6,7 +6,8 @@
 
    The subset people and agents write in a note: paragraphs, where a single
    line break stays a line break; lists, bulleted or numbered, nested by
-   indenting; headings (drawn at text size: a field's label is its heading);
+   indenting; headings (drawn at text size in a field, whose label is its
+   heading, and by level in a plan document, class "doc");
    quotes; fenced code; pipe tables; a rule; and inline **bold**, *italic*,
    ~~struck~~, `code`, [links](…) and bare web addresses. A link goes to a web
    page or an email address only, in a new tab; any other keeps its words. A
@@ -72,7 +73,8 @@
   // ------------------------------------------------------------ blocks
   const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
   const FENCE = /^\s{0,3}(`{3,}|~{3,})\s*([\w+-]*)\s*$/;
-  const HEADING = /^\s{0,3}#{1,6}\s+(.*?)(?:\s+#+)?\s*$/;
+  const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
+  let leveled = false;      // headings by level: in a plan document, not in a field
   const QUOTE = /^\s{0,3}>\s?(.*)$/;
   const RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
   const DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
@@ -152,8 +154,8 @@
         pre.append(code);
         into.append(pre);
       } else if ((m = HEADING.exec(line))) {
-        const h = el("h4");
-        h.append(...inline(m[1]));
+        const h = el(leveled ? "h" + Math.min(m[1].length + 1, 4) : "h4");
+        h.append(...inline(m[2]));
         into.append(h);
         i++;
       } else if (RULE.test(line)) {
@@ -178,8 +180,20 @@
     return into;
   }
 
-  /* The text as Markdown, in a block of class "md" (plus `cls`). */
+  /* The text as Markdown, in a block of class "md" (plus `cls`). With class
+     "doc", a plan document: its headings keep their levels, # as an h2. */
   window.markdown = function (text, cls) {
-    return blocks(String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n"), el("div", { class: "md" + (cls ? " " + cls : "") }));
+    leveled = /(^|\s)doc(\s|$)/.test(cls || "");
+    try {
+      return blocks(String(text == null ? "" : text).replace(/\r\n?/g, "\n").split("\n"), el("div", { class: "md" + (cls ? " " + cls : "") }));
+    } finally { leveled = false; }
+  };
+
+  /* A plan document's title, its first "# " heading if it opens with one,
+     and the text below it: the reading view draws the title itself. */
+  window.markdownTitle = function (text) {
+    const src = String(text == null ? "" : text).replace(/\r\n?/g, "\n");
+    const m = /^\s*#\s+(.*?)(?:\s+#+)?\s*(?:\n|$)/.exec(src);
+    return m ? { title: m[1].replace(/[*_`~]/g, ""), body: src.slice(m[0].length) } : { title: "", body: src };
   };
 })();

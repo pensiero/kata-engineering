@@ -16,7 +16,8 @@ writes their intents straight into the files.
 
 NOT for: why a decision was made (`DECISIONS.md`), what the system is
 (`ARCHITECTURE.md`), hand-off instructions or design write-ups (ordinary docs).
-A tracker item links to those; it does not contain them.
+A tracker item links to those; it does not contain them. A plan too big for a
+card is a plan document the item points at (`doc`), read beside the card.
 
 **Files.** Resolve this skill directory's real path (it is usually symlinked
 into the agent's global skills directory). Everything below is relative to it:
@@ -192,6 +193,15 @@ rather than following it silently.
   4. an inbox item (`~/.kata/INBOX.json`) that is a project of its own: move
      it there with `project-kickoff`, and register the new project
      (`kata register <path>`, when the `kata` command exists).
+- A plan too big for a card (sections, options compared, more than a
+  screen) gets a plan document, `plans/<name>.md`, named for its topic
+  (`reference/schema.md`, "Plan documents"). Every item it covers points at it
+  with `doc`, and each one's `plan` says in a few lines what is that item's
+  part, never the document again. When a reply changes the plan, revise the
+  document and say what changed in a thread entry. When no open item points
+  at it any more, move what lasts to `DECISIONS.md` or the architecture doc,
+  delete it, and take `doc` off the closed items, in one commit that says where
+  it went.
 - Discovered on the way: a new item, never a silent fix outside the tracker.
 - An item the owner wrote (`fresh`, or a `new-<n>`): read what they want from
   it first (below).
