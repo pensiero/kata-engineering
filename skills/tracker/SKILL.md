@@ -110,6 +110,10 @@ from disk in any browser and reloads it after the agent rebuilds.
   progress, and those items carry a tag in their stage. The hub has the same
   tabs, and empty ones are left out. The archive is by date, newest first; the
   others keep the list's order.
+- An item you changed (anything its card shows) since the owner last opened
+  it stands out, bold with a dot, wherever it is, and is listed under Unread,
+  the other filter beside Needs you, until they open it. Their own replies and
+  actions never do. So a change you make is news to them: make it worth reading.
 - Each item that needs the owner has a reply box; other items take replies inside their
   conversation. Below the list, "Something new?" takes new items, one per
   paragraph. What the owner types is kept in that browser only.

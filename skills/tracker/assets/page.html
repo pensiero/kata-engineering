@@ -55,11 +55,16 @@ const STATUS = { draft: "Draft", todo: "To do", doing: "In progress", done: "Don
 /* Needs you filters To do and In progress; the stages keep the one order they
    are ever shown in. The hub has the same tabs. */
 const NEEDS = "needs";
+const UNREAD = "unread";   // the other filter: what an agent changed since the owner last opened it, wherever it is
+const FILTERS = [[NEEDS, "Needs you"], [UNREAD, "Unread"]];
 const STAGES = [["draft", "Draft"], ["todo", "To do"], ["doing", "In progress"], ["archive", "Archive"]];
 const closed = (it) => it.status === "done" || it.status === "dropped";
 const needsYou = (it) => (it.status === "todo" || it.status === "doing") && !it.unread && (it.for === "me" || !!it.question);
 const stageOf = (it) => closed(it) ? "archive" : it.status;
-const inTab = (it, k) => k === NEEDS ? needsYou(it) : stageOf(it) === k;
+const inTab = (it, k) => k === NEEDS ? needsYou(it) : k === UNREAD ? unseen(it) : stageOf(it) === k;
+/* An item read while Unread is open stays listed there, no longer bold,
+   until another tab is picked, so it does not vanish while being read. */
+const listed = (it, k) => inTab(it, k) || k === UNREAD && justRead.has(it.id);
 const closedAt = (it) => it.closed || it.updated || it.created || "";
 const NEW = "new";         // tracker.py turns "[new] …" into a new item
 
@@ -68,12 +73,27 @@ let docs = {};             // plan document path -> its text, or null when it wa
 let reading = null;        // the id of the item whose plan document is open (#read=<id>)
 try { tab = localStorage.getItem("trackerTab") || ""; } catch (e) {}
 /* Replies typed here and not yet seen in the rebuilt tracker. They live in
-   this browser only (keyed by this file's path) and leave it only when
-   copied to the agent. */
-const DRAFT_KEY = "tracker-drafts:" + location.pathname;
+   this browser only (keyed by this page's address: its path from disk, its
+   query through the hub) and leave it only when copied to the agent. */
+const DRAFT_KEY = "tracker-drafts:" + location.pathname + location.search;
 let drafts = {};           // item id -> {text}; NEW -> the owner's new items
 try { drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}") || {}; } catch (e) {}
 const saveDrafts = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts)); } catch (e) {} };
+/* What the owner has read: each item's mark (tracker.py `mark`, which changes
+   whenever an agent changes what its card shows) as it was when they last
+   opened it, kept in this browser. The first visit counts everything as read. */
+const SEEN_KEY = "tracker-seen:" + location.pathname + location.search;
+let marks = {};            // item id -> its mark now; empty on an item no agent has touched
+let seen = {};             // item id -> its mark when the owner last opened it
+let justRead = new Set();
+const saveSeen = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); } catch (e) {} };
+const unseen = (it) => !!marks[it.id] && seen[it.id] !== marks[it.id];
+function read(it) {
+  if (!it || !unseen(it)) return false;
+  seen[it.id] = marks[it.id]; saveSeen();
+  if (tab === UNREAD) justRead.add(it.id);
+  return true;
+}
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -117,7 +137,8 @@ const ready = () => items().filter((i) => drafts[i.id] && drafts[i.id].text.trim
 /* The tab to show: the one picked, else what needs the owner, else the first with items. */
 function openTab() {
   const has = (k) => items().some((i) => inTab(i, k));
-  return has(tab) ? tab : has(NEEDS) ? NEEDS : (STAGES.find(([k]) => has(k)) || [""])[0];
+  const shown = (k) => items().some((i) => listed(i, k));
+  return shown(tab) ? tab : has(NEEDS) ? NEEDS : (STAGES.find(([k]) => has(k)) || [""])[0];
 }
 
 function renderHead() {
@@ -126,13 +147,17 @@ function renderHead() {
   $("lede").textContent = state.summary || "";
   $("about").hidden = !state.summary;
   const count = (k) => items().filter((i) => inTab(i, k)).length;
+  const shown = (k) => items().some((i) => listed(i, k));
   const open = openTab();
-  const pick = (k) => { tab = k; try { localStorage.setItem("trackerTab", k); } catch (e) {} render(); };
-  const tabEl = ([k, label]) => el("button", { type: "button", class: k === NEEDS ? "tab filter" : "tab", role: "tab", "aria-selected": String(k === open),
-      title: k === NEEDS ? "Not a stage: everything in To do or In progress that is waiting for you" : null, onclick: () => pick(k) },
-    k === NEEDS ? el("span", { class: "flag needs" }, label, el("span", { class: "n" }, String(count(k))))
+  const pick = (k) => { tab = k; justRead = new Set(); try { localStorage.setItem("trackerTab", k); } catch (e) {} render(); };
+  const TIPS = { [NEEDS]: "Not a stage: everything in To do or In progress that is waiting for you",
+    [UNREAD]: "Not a stage: everything an agent changed since you last opened it, the archive too" };
+  const tabEl = ([k, label]) => el("button", { type: "button", class: k in TIPS ? "tab filter " + k : "tab", role: "tab", "aria-selected": String(k === open),
+      title: TIPS[k] || null, onclick: () => pick(k) },
+    k in TIPS ? el("span", { class: "flag " + (k === NEEDS ? "needs" : "unseen") }, label, el("span", { class: "n" }, String(count(k))))
       : [label, el("span", { class: "n" }, String(count(k)))]);
-  $("tabs").replaceChildren(...(count(NEEDS) ? [tabEl([NEEDS, "Needs you"]), el("span", { class: "tab-gap" })] : []),
+  const filters = FILTERS.filter(([k]) => shown(k));
+  $("tabs").replaceChildren(...filters.map(tabEl), ...(filters.length ? [el("span", { class: "tab-gap" })] : []),
     ...STAGES.filter(([k]) => count(k)).map(tabEl));
   const last = items().map((i) => i.updated || "").sort().pop();
   $("foot").textContent = `Built from ${source}` + (last ? `, last changed ${last}` : "") + ". The agent rebuilds this page after every change: reload to see it.";
@@ -166,9 +191,10 @@ function docLink(it) {
 /* An item's plan document, with the items it covers and the item's question
    and reply box under it, so it can be answered while reading. */
 function readingView(it) {
+  if (read(it)) renderHead();
   const doc = planDoc(docs[it.doc], it.doc);
   const covers = items().filter((i) => i.doc === it.doc);
-  const row = (i) => el("div", { class: "row " + i.status, "aria-current": i.id === it.id ? "true" : null, onclick: () => showItem(i.id) },
+  const row = (i) => el("div", { class: "row " + i.status + (unseen(i) ? " unseen" : ""), "aria-current": i.id === it.id ? "true" : null, onclick: () => showItem(i.id) },
     el("span", { class: "dot " + i.status, title: STATUS[i.status] }), el("span", { class: "title" }, i.title),
     needsYou(i) && i.for !== "me" ? el("span", { class: "flag needs" }, "Needs you") : null,
     el("span", { class: "where" }, i.id));
@@ -205,15 +231,18 @@ function detail(it) {
     it.for === "me" && it.fresh ? null : replyBox(it));
 }
 
+/* Opening an item's card reads it. */
 function itemEl(it) {
   const open = needsYou(it) || !!drafts[it.id];
+  const filtered = openTab() === NEEDS || openTab() === UNREAD;
   return el("details", { class: "item", id: it.id, open },
-    el("summary", { class: "row " + it.status },
+    el("summary", { class: "row " + it.status + (unseen(it) ? " unseen" : ""),
+        onclick: (e) => { if (read(it)) { e.currentTarget.classList.remove("unseen"); renderHead(); } } },
       el("span", { class: "dot " + it.status, title: STATUS[it.status] }),
       el("span", { class: "title" }, it.title),
       it.for === "me" ? el("span", { class: "flag me" }, "Yours") : null,
-      openTab() === NEEDS ? el("span", { class: "flag" }, STATUS[it.status]) : needsYou(it) && it.for !== "me" ? el("span", { class: "flag needs" }, "Needs you") : null,
-      it.status === "dropped" ? el("span", { class: "flag" }, STATUS.dropped) : null,
+      filtered ? el("span", { class: "flag" }, STATUS[it.status]) : needsYou(it) && it.for !== "me" ? el("span", { class: "flag needs" }, "Needs you") : null,
+      it.status === "dropped" && !filtered ? el("span", { class: "flag" }, STATUS.dropped) : null,
       it.doc && docs[it.doc] != null && !closed(it) ? el("button", { type: "button", class: "flag plan", title: "Read its plan document",
         onclick: (e) => { e.preventDefault(); location.hash = "read=" + encodeURIComponent(it.id); } }, "Plan") : null,
       el("span", { class: "where" }, it.id)),
@@ -269,7 +298,7 @@ function render() {
     return;
   }
   const open = openTab();
-  const rows = items().filter((i) => inTab(i, open));
+  const rows = items().filter((i) => listed(i, open));
   if (open === "archive") rows.sort((a, b) => closedAt(b).localeCompare(closedAt(a)));   // newest first
   $("list").replaceChildren(rows.length ? el("div", { class: "items" }, rows.map(itemEl)) : el("p", { class: "empty" }, "No items yet."));
   if (focused) { const f = document.getElementById(focused); if (f) { f.focus(); try { f.setSelectionRange(caret, caret); } catch (e) {} } }
@@ -277,7 +306,10 @@ function render() {
 
 try {
   const data = JSON.parse($("tracker-data").textContent);
-  state = data.tracker; source = data.source || "the tracker file"; docs = data.docs || {};
+  state = data.tracker; source = data.source || "the tracker file"; docs = data.docs || {}; marks = data.marks || {};
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem(SEEN_KEY) || "null"); } catch (e) {}
+  if (stored && typeof stored === "object") seen = stored; else { seen = Object.assign({}, marks); saveSeen(); }
   /* #read=<id> opens that item's plan document; #<id> shows the item, open. */
   const route = () => {
     const h = decodeURIComponent(location.hash.slice(1));
@@ -285,7 +317,10 @@ try {
     render();
     if (reading) { window.scrollTo(0, 0); return; }
     const d = h && document.getElementById(h);
-    if (d && d.tagName === "DETAILS") { d.open = true; d.scrollIntoView({ block: "start" }); }
+    if (d && d.tagName === "DETAILS") {
+      if (read(items().find((i) => i.id === h))) { d.querySelector("summary").classList.remove("unseen"); renderHead(); }
+      d.open = true; d.scrollIntoView({ block: "start" });
+    }
   };
   window.addEventListener("hashchange", route);
   forgetMerged(); newBox(); route();

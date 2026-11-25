@@ -29,6 +29,7 @@ the tracker embedded, opened from disk. `new`, `build` and `reply` rewrite it,
 so it always matches the file it sits beside.
 """
 import argparse
+import hashlib
 import html
 import json
 import os
@@ -283,11 +284,30 @@ def doc_problems(t, path):
             for doc, text in read_docs(t, path).items() if text is None]
 
 
+# What an agent writes on an item that its card shows: a change to any of them
+# is news for the owner. Their own replies, the flags and the dates are not.
+SHOWN = ("title", "kind", "status", "for", "context", "findings", "plan", "doc", "question",
+         "decision", "outcome", "refs", "table", "blocked_by", "spawned")
+
+
+def mark(it):
+    """A short token that changes whenever an agent changes what an item's card
+    shows; the page and the hub compare it with the one the owner last opened
+    to tell what they have not read. Empty on an item the owner added that no
+    agent has touched yet (`fresh`): there is nothing new on it to read."""
+    if it.get("fresh"):
+        return ""
+    shown = {k: it[k] for k in SHOWN if it.get(k) not in (None, "", [], {})}
+    shown["thread"] = [m for m in it.get("thread") or [] if isinstance(m, dict) and m.get("by") != "owner"]
+    return hashlib.sha1(json.dumps(shown, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
+
+
 def build_page(t, source, docs=None):
-    """The page for tracker `t`: the template with the tracker and its plan
-    documents embedded. Deterministic, so rebuilding an unchanged tracker
-    leaves git clean."""
-    data = json.dumps({"source": source, "tracker": t, "docs": docs or {}}, ensure_ascii=False, indent=1)
+    """The page for tracker `t`: the template with the tracker, its plan
+    documents and each item's `mark` embedded. Deterministic, so rebuilding an
+    unchanged tracker leaves git clean."""
+    marks = {i["id"]: mark(i) for i in t["items"]}
+    data = json.dumps({"source": source, "tracker": t, "docs": docs or {}, "marks": marks}, ensure_ascii=False, indent=1)
     data = data.replace("<", "\\u003c")     # "<" only occurs inside strings; keeps </script> out
     return (TEMPLATE.read_text(encoding="utf-8")
             .replace("/*__TRACKER_STYLE__*/", STYLE.read_text(encoding="utf-8"))

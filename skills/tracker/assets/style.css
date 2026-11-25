@@ -124,13 +124,24 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .row .title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row .where { color: var(--muted); font-size: var(--t-s); white-space: nowrap; flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
 .flag { font-size: var(--t-s); color: var(--muted); white-space: nowrap; flex: none; }
-.flag.me, .flag.needs { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: var(--waiting-soft);
+.flag.me, .flag.needs, .flag.unseen { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; background: var(--waiting-soft);
   color: var(--waiting-ink); font-weight: 600; line-height: 24px; }
+.flag.unseen { background: var(--accent-soft); color: var(--accent); }
+
+/* Unread: an item an agent changed since the owner last opened it. Its title
+   is bold and an indigo dot sits in the gutter left of its row, as in a mail list,
+   until it is opened. The same dot marks a place that holds one. */
+.row.unseen { position: relative; }
+.row.unseen::before { content: ""; position: absolute; left: -7px; top: 50%; width: 6px; height: 6px; margin-top: -3px;
+  border-radius: 50%; background: var(--accent); }
+.row.unseen .title { font-weight: 600; }
+.new-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--accent); }
 
 /* The stages are tabs on a line, in the one order they are ever shown, their
    line joining the sheet's header to its list. Needs you is not one of them:
    it filters To do and In progress, so it is that same tag, set off by a
-   divider, and it marks the line in amber when open. */
+   divider, and it marks the line in amber when open. Unread, the other
+   filter, is drawn the same way in indigo. */
 .tabs { display: flex; gap: 24px; padding: 0 24px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .tab { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0; border: 0; background: none; cursor: pointer; color: var(--muted);
   border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; font-size: var(--t-m); }
@@ -138,6 +149,7 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
 .tab .n { font-size: var(--t-s); color: var(--muted); }
 .tab.filter[aria-selected="true"] { border-bottom-color: var(--waiting); }
+.tab.filter.unread[aria-selected="true"] { border-bottom-color: var(--accent); }
 .tab .flag .n { color: inherit; }
 .tab-gap { flex: none; width: 1px; margin: 10px 0 11px; background: var(--line); }
 

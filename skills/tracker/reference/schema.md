@@ -159,6 +159,22 @@ The tag moves without the stage:
 | off | The owner did what a `for: me` item asked; `for` removed, `unread` cleared | agent |
 | on | A `for: me` item is still the owner's; `unread` cleared | agent |
 
+## Read and unread
+
+The page and the hub show the owner which items an agent changed since they
+last opened them: each such row is bold with a dot, wherever it is, the
+archive included, and **Unread**, a filter beside Needs you, lists them all.
+`mark` in `tracker.py` is the measure: a short token over what an agent writes and
+the card shows (`title`, `kind`, `status`, `for`, `context`, `findings`,
+`plan`, `doc`, `question`, `decision`, `outcome`, `refs`, `table`,
+`blocked_by`, `spawned`, and the agent's thread entries), empty on a `fresh`
+item. The owner's replies, the flags and the dates leave it alone, and what
+the owner does to an item in the hub counts as read.
+
+What the owner has opened is not in the file: the hub keeps it in
+`~/.kata/seen.json`, a page in its browser (`build` embeds each item's mark).
+The first time either sees a tracker, everything in it counts as read.
+
 ## Who writes what
 
 The owner writes intents; the agent writes the record. The owner's writes

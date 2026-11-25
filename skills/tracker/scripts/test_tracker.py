@@ -64,6 +64,35 @@ The darker one, if there are two.
 """
 
 
+class Mark(unittest.TestCase):
+    """What the owner has not read: `mark` moves when an agent changes what a card shows."""
+
+    def test_an_agents_change_moves_the_mark_and_the_owners_reply_or_the_flags_do_not(self):
+        it = sample()["items"][1]
+        before = tracker.mark(it)
+        tracker.reply({"items": [it]}, "T2", "Blue.")
+        it["updated"], it["closed"] = "2030-01-01", ""
+        self.assertEqual(tracker.mark(it), before)
+        it["thread"].append({"by": "agent", "at": "2030-01-01T00:00:00+00:00", "text": "Blue it is."})
+        after = tracker.mark(it)
+        self.assertNotEqual(after, before)
+        it["question"], it["decision"] = "", "Blue."
+        self.assertNotIn(tracker.mark(it), (before, after))
+
+    def test_an_item_no_agent_has_touched_has_nothing_to_read(self):
+        t = sample()
+        new = tracker.add(t, "Mine")
+        self.assertEqual(tracker.mark(new), "")
+        new.pop("fresh")
+        self.assertNotEqual(tracker.mark(new), "")
+
+    def test_the_page_carries_each_items_mark(self):
+        t = sample()
+        page = tracker.build_page(t, "TRACKER.json")
+        data = json.loads(page.split('id="tracker-data">', 1)[1].split("</script>", 1)[0])
+        self.assertEqual(data["marks"], {i["id"]: tracker.mark(i) for i in t["items"]})
+
+
 class Replies(unittest.TestCase):
     def test_parses_what_the_copy_button_produces(self):
         self.assertEqual(tracker.parse_replies(COPIED), [
