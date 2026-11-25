@@ -157,8 +157,10 @@ function renderHead() {
     k in TIPS ? el("span", { class: "flag " + (k === NEEDS ? "needs" : "unseen") }, label, el("span", { class: "n" }, String(count(k))))
       : [label, el("span", { class: "n" }, String(count(k)))]);
   const filters = FILTERS.filter(([k]) => shown(k));
+  const markAll = count(UNREAD) ? [el("button", { type: "button", class: "btn link mark-read", title: "Mark every item in this tracker as read",
+    onclick: () => { items().filter(unseen).forEach(read); render(); } }, "Mark all read")] : [];
   $("tabs").replaceChildren(...filters.map(tabEl), ...(filters.length ? [el("span", { class: "tab-gap" })] : []),
-    ...STAGES.filter(([k]) => count(k)).map(tabEl));
+    ...STAGES.filter(([k]) => count(k)).map(tabEl), ...markAll);
   const last = items().map((i) => i.updated || "").sort().pop();
   $("foot").textContent = `Built from ${source}` + (last ? `, last changed ${last}` : "") + ". The agent rebuilds this page after every change: reload to see it.";
 }

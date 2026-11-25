@@ -162,8 +162,10 @@ The tag moves without the stage:
 ## Read and unread
 
 The page and the hub show the owner which items an agent changed since they
-last opened them: each such row is bold with a dot, wherever it is, the
-archive included, and **Unread**, a filter beside Needs you, lists them all.
+last opened them: each such row is bold with an indigo bar down its left
+edge, wherever it is, the archive included, and **Unread**, a filter beside
+Needs you, lists them all. **Mark all read**, at the end of a tracker's tabs,
+reads every item in that tracker at once.
 `mark` in `tracker.py` is the measure: a short token over what an agent writes and
 the card shows (`title`, `kind`, `status`, `for`, `context`, `findings`,
 `plan`, `doc`, `question`, `decision`, `outcome`, `refs`, `table`,

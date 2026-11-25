@@ -129,12 +129,13 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .flag.unseen { background: var(--accent-soft); color: var(--accent); }
 
 /* Unread: an item an agent changed since the owner last opened it. Its title
-   is bold and an indigo dot sits in the gutter left of its row, as in a mail list,
-   until it is opened. The same dot marks a place that holds one. */
+   is bold and an indigo bar runs down its row's left edge, until it is opened:
+   a bar, not a dot, so it is never read as a second status. A dot marks a
+   place that holds one, where there is no status dot beside it. */
 .row.unseen { position: relative; }
-.row.unseen::before { content: ""; position: absolute; left: -7px; top: 50%; width: 6px; height: 6px; margin-top: -3px;
-  border-radius: 50%; background: var(--accent); }
+.row.unseen::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--accent); }
 .row.unseen .title { font-weight: 600; }
+.tabs .mark-read { margin-left: auto; align-self: center; flex: none; font-size: var(--t-s); }
 .new-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--accent); }
 
 /* The stages are tabs on a line, in the one order they are ever shown, their
