@@ -191,7 +191,7 @@ class Schema2(unittest.TestCase):
 
     def test_new_fields_are_checked(self):
         t = sample()
-        t["items"][0].update({"status": "draft", "for": "me", "fresh": True, "spawned": "trackers/x.json",
+        t["items"][0].update({"status": "draft", "for": "me", "fresh": True,
                               "blocked_by": ["T2", "takamagahara/php-shared"]})
         self.assertEqual(tracker.problems(t), [])
         t["items"][0].update({"for": "someone", "fresh": "yes", "blocked_by": ["T9"]})
@@ -199,6 +199,14 @@ class Schema2(unittest.TestCase):
         self.assertIn("'for' must be agent or me", msgs)
         self.assertIn("'fresh' must be true or false", msgs)
         self.assertIn("blocked by 'T9', which is not an item here", msgs)
+
+    def test_an_item_no_longer_grows_into_a_tracker_of_its_own(self):
+        t = sample()
+        t["items"][0]["spawned"] = "trackers/x.json"
+        self.assertTrue(any("a project has one tracker" in m for m in tracker.problems(t)))
+        t["items"][0]["spawned"] = ""
+        self.assertNotIn("spawned", tracker.up_to_date(t)["items"][0])
+        self.assertEqual(tracker.problems(t), [])
 
 
 class Order(unittest.TestCase):
@@ -554,7 +562,7 @@ class Brief(unittest.TestCase):
         self.assertNotIn("Not yet", text)
         self.assertIn("… and", text)
 
-    def test_brief_without_a_path_reads_every_tracker_of_the_repository(self):
+    def test_brief_without_a_path_reads_the_tracker_of_the_repository_only(self):
         with tempfile.TemporaryDirectory() as d:
             tracker.save(Path(d) / "TRACKER.json", sample())
             (Path(d) / "trackers").mkdir()
@@ -569,7 +577,7 @@ class Brief(unittest.TestCase):
             finally:
                 os.chdir(cwd)
             self.assertIn("Demo · Plan (TRACKER.json)", out.getvalue())
-            self.assertIn("Demo · Review (trackers/review.json)", out.getvalue())
+            self.assertNotIn("Review", out.getvalue())
 
     def test_brief_rebuilds_a_missing_or_stale_page_and_leaves_a_current_one(self):
         with tempfile.TemporaryDirectory() as d:

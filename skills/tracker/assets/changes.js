@@ -17,7 +17,7 @@
 
   /* The fields a card shows that an agent writes: tracker.py SHOWN. */
   const SHOWN = ["title", "kind", "status", "for", "context", "findings", "plan", "doc", "question",
-    "decision", "outcome", "refs", "table", "blocked_by", "spawned"];
+    "decision", "outcome", "refs", "table", "blocked_by"];
   const blank = (v) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
   const agentEntries = (it) => (it.thread || []).filter((m) => m && m.by !== "owner");
 

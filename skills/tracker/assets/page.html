@@ -253,7 +253,6 @@ function detail(it) {
     part(it.status === "dropped" ? "Why not" : it.status === "done" ? "What was done" : "Progress", it.outcome, "outcome"),
     (it.refs || []).length ? cardMark(el("p", { class: "refs part" }, it.refs.join(", ")), "refs", ch) : null,
     (it.blocked_by || []).length ? part("Waits for", it.blocked_by.join(", "), "blocked_by") : null,
-    it.spawned ? part("Grew into its own tracker", "`" + it.spawned + "`", "spawned") : null,
     thread.length ? el("div", { class: "thread" }, thread) : null,
     part(questionLabel(it), it.question, "question", needsYou(it) ? "question" : ""),
     it.for === "me" && it.fresh ? null : replyBox(it));

@@ -16,8 +16,7 @@ to read or write it — any agent can edit the JSON by hand and run `check`.
 
 A reply addressed to "new" ("[new] …") is a new item from the owner: it is
 added as a `todo`, last, for the agent to title and place.
-`brief` without a PATH reads TRACKER.json and trackers/*.json in the current
-directory.
+`brief` without a PATH reads TRACKER.json in the current directory.
 
 The owner's actions (add, edit, delete, promote, demote, archive, move, reply,
 edit_reply, delete_reply, reopen, edit_tracker) are functions here too, for the
@@ -83,8 +82,9 @@ def load(path):
 
 
 def up_to_date(t):
-    """Older trackers had sections, and a status `waiting`; an agent may still
-    write either out of habit. Sections become the one list they add up to,
+    """Older trackers had sections, a status `waiting`, and an empty `spawned`
+    on items (when an item could grow into a tracker of its own); an agent may
+    still write them out of habit. Sections become the one list they add up to,
     keeping their order, and `waiting` becomes `todo`: its question is what
     says it needs the owner. Nothing past this point knows about either."""
     if not isinstance(t, dict) or not isinstance(t.get("items"), list):
@@ -96,6 +96,8 @@ def up_to_date(t):
     for i in t["items"]:
         if isinstance(i, dict):
             i.pop("group", None)
+            if not i.get("spawned"):
+                i.pop("spawned", None)
             if i.get("status") == "waiting":
                 i["status"] = "todo"
     return t
@@ -169,8 +171,9 @@ def problems(t):
         if not isinstance(doc, str) or (doc and not DOC_RE.match(doc)):
             out.append(f"{where}: 'doc' must be the path of a Markdown or HTML file inside the project, "
                        "relative to its folder (plans/<name>.md, or .html).")
-        if not isinstance(it.get("spawned", ""), str):
-            out.append(f"{where}: 'spawned' must be the path of the tracker it grew into.")
+        if it.get("spawned"):
+            out.append(f"{where}: an item no longer grows into a tracker of its own ('spawned'): "
+                       "a project has one tracker. Bring that tracker's items into this one, then remove 'spawned'.")
         blocked = it.get("blocked_by", [])
         if not (isinstance(blocked, list) and all(isinstance(b, str) and b for b in blocked)):
             out.append(f"{where}: 'blocked_by' must be a list of item ids.")
@@ -288,7 +291,7 @@ def doc_problems(t, path):
 # What an agent writes on an item that its card shows: a change to any of them
 # is news for the owner. Their own replies, the flags and the dates are not.
 SHOWN = ("title", "kind", "status", "for", "context", "findings", "plan", "doc", "question",
-         "decision", "outcome", "refs", "table", "blocked_by", "spawned")
+         "decision", "outcome", "refs", "table", "blocked_by")
 
 
 def agent_entries(it):
@@ -744,9 +747,10 @@ def show(t, iid):
 
 
 def found_trackers(root="."):
-    """The trackers of the repository at `root`: its main one, then its efforts."""
-    root = Path(root)
-    return [p for p in [root / "TRACKER.json"] + sorted((root / "trackers").glob("*.json")) if p.is_file()]
+    """The tracker of the repository at `root`, as a list: a project has one,
+    `TRACKER.json`, or none yet."""
+    path = Path(root) / "TRACKER.json"
+    return [path] if path.is_file() else []
 
 
 # ---------------------------------------------------------------- new
@@ -783,7 +787,7 @@ def main(argv=None):
     if args.cmd == "brief" and not args.path:
         paths = found_trackers()
         if not paths:
-            print("No TRACKER.json or trackers/*.json here.")
+            print("No TRACKER.json here.")
             return 0
         return max(main(["brief", str(p)]) for p in paths)
 

@@ -11,7 +11,7 @@ lives in the repository as `TRACKER.json` and is versioned like code. Beside
 it sits `TRACKER.html`: a static page built from the file, which the owner
 opens straight from disk (no server, nothing loaded from the network, nothing
 uploaded) to read the tracker and type replies. The owner may also use the
-Kata hub (`kata-tracker`), a local app over every project's trackers that
+Kata hub (`kata-tracker`), a local app over every project's tracker that
 writes their intents straight into the files.
 
 NOT for: why a decision was made (`DECISIONS.md`), what the system is
@@ -48,7 +48,7 @@ into the agent's global skills directory). Everything below is relative to it:
    `for: me` item, beyond reading a reply on it.
 3. **Everything stays local.** Never publish a tracker or its page anywhere
    (no artifacts, no gists, no hosted pages). It is shared the way the
-   repository is shared, and a private tracker not at all.
+   repository is shared, and a tracker kept out of git not at all.
 4. **A question only when it is the owner's call, and always when it is.** A
    plain bug gets a plan and no question: say what you will do and do it. Ask
    when there is a real choice (a rule change, a trade-off, a preference), when
@@ -69,8 +69,8 @@ into the agent's global skills directory). Everything below is relative to it:
    evidence, and numbers when there are numbers. Text fields and thread
    entries are Markdown: a list for a list, bold for what matters most, `code`
    for a file or command; titles stay plain. Follow the project's register
-   and privacy rules: a tracker holding private data goes where the project
-   keeps private files.
+   and privacy rules: when any item holds private data, the whole tracker is
+   kept out of git.
 7. **Closing means saying what happened.** `done` needs an `outcome` and,
    where possible, `refs` (commit, file, PR). `dropped` needs the reason, and
    the owner's agreement. A settled question keeps its `decision`, so it is
@@ -82,10 +82,10 @@ into the agent's global skills directory). Everything below is relative to it:
 
 ## Start a tracker
 
-1. Pick the file: `TRACKER.json` for the project's main tracker,
-   `trackers/<name>.json` for one effort (see `reference/schema.md`, "Where
-   trackers live").
-2. `python3 scripts/tracker.py new <file> --title "<Project> · <scope>" --summary "<what it holds>. <how long it lives>."`.
+1. The file is `TRACKER.json` at the repository root. A project has one
+   tracker: an effort, a review or a private part is items in it, never a
+   second file (`reference/schema.md`, "Where the tracker lives").
+2. `python3 scripts/tracker.py new <file> --title "<Project> · Plan" --summary "<what it holds>. Long-lived: items close with an outcome."`.
    A tracker is one list in the order of work, the same in every project:
    there are no sections, groups or gates, and where an item stands is its
    status: `draft`, `todo`, `doing`, `done` or `dropped`. `check` refuses any
@@ -140,7 +140,7 @@ from disk in any browser and reloads it after the agent rebuilds.
   it in the item's conversation.
 
 The page is generated, deterministic and committed beside its tracker (a
-private tracker's page stays private with it).
+tracker kept out of git keeps its page out too).
 
 ## Take the owner's replies
 
@@ -200,10 +200,8 @@ rather than following it silently.
   `draft` waits for them.
 - Size it yourself, and pick the smallest shape that fits:
   1. do it directly;
-  2. split it into items in the same tracker;
-  3. grow it into its own tracker, `trackers/<name>.json`: the item stays
-     `doing` with `spawned` set to that path, and closes when that tracker does;
-  4. an inbox item (`~/.kata/INBOX.json`) that is a project of its own: move
+  2. split it into items in the tracker;
+  3. an inbox item (`~/.kata/INBOX.json`) that is a project of its own: move
      it there with `project-kickoff`, and register the new project
      (`kata register <path>`, when the `kata` command exists).
 - A plan too big for a card (sections, options compared, more than a
@@ -282,22 +280,12 @@ work that item only.
 
 ## At the start of a session
 
-If the repository has `TRACKER.json` or `trackers/*.json`, run
-`tracker.py brief` from the repository root: a few lines per tracker, with
+If the repository has `TRACKER.json`, run
+`tracker.py brief` from the repository root: a few lines, with
 what the owner added or said that you have not processed yet. Read the whole
 file only when you edit it, and an item with `show`. Mention the owner's news
 and what is waiting on them when they bear on the task. `brief` also rebuilds a
 page that is missing or out of date; commit it with your work.
-
-## Close a tracker
-
-When every item is `done` or `dropped`:
-
-1. Move anything with lasting value out: durable decisions to `DECISIONS.md`,
-   what changed to the main tracker or the project's changelog.
-2. Ask the owner before deleting anything. Then delete the file and its page
-   in one commit that says where their content went. Git history keeps the
-   tracker.
 
 ## Turn a PLAN.md into a tracker
 

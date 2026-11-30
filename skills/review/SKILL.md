@@ -25,7 +25,7 @@ REFRESH   → update living docs to match current reality (periodic maintenance)
 
 Focused and Health are **diagnostic** — they produce findings, not edits. Refresh is the only mode that writes to files, and it writes only to living docs (`PLAN.md`, `TRACKER.json`, `DECISIONS.md`).
 
-When many findings need the human's decision, put them in a tracker under `trackers/` (`tracker` skill) instead of a long list in chat.
+When many findings need the human's decision, put them in the project's `TRACKER.json` as items (`tracker` skill) instead of a long list in chat.
 
 ---
 

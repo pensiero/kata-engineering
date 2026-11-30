@@ -85,7 +85,7 @@ For each rename, in this order:
 
 ### Step 6 — Output
 
-In PROPOSE mode, put the plan in a tracker under `trackers/` (`tracker` skill), so the user can answer rename by rename:
+In PROPOSE mode, put the plan in the project's `TRACKER.json` as items (`tracker` skill), so the user can answer rename by rename:
 
 - Summary: one-sentence recommendation and the naming principles you applied.
 - One item per rename (old → new, why, and whether it is high value, medium value or a split), in the order to do them.
