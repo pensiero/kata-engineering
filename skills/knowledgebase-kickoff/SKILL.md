@@ -83,7 +83,6 @@ The `templates/` tree in this skill is the canonical scaffolding — there is no
 - Does not create entity pages speculatively — people, workstreams, organizations emerge from data during ingestion.
 - Does not ingest any sources — that is the `ingest-sources` skill's job, invoked after kickoff.
 - Does not overwrite existing scaffolding. If any target file already exists, STOP and confirm.
-- Does not push to any remote.
 
 ## Output to user after kickoff
 
