@@ -25,7 +25,7 @@ into the agent's global skills directory). Everything below is relative to it:
 - `reference/schema.md`: the file format, the statuses and who moves them,
   the page's database layout. Read it before writing a tracker.
 - `scripts/tracker.py`: Python 3 standard library only. `new`, `check`,
-  `build`, `brief`, `show`, `render`, `reply`. Run `build` after every hand
+  `build`, `brief`, `survey`, `show`, `render`, `reply`. Run `build` after every hand
   edit: it checks the file, then rewrites its page.
 - `assets/page.html`, `assets/style.css` and `assets/markdown.js`: the
   template every tracker's page is built from, and the look and the Markdown
@@ -249,6 +249,18 @@ and anything large, costly or touching the project's rules is "plan it first".
 `/tracker work <file>` (the hub's Launch agent, one per tracker) means: work
 through this tracker. Run `tracker.py brief <file>`, then, in this order:
 
+0. **Read the whole list first.** `tracker.py survey <file>` gives every
+   to-do and item in progress, a few lines each. Read it before working any
+   of them, so each item is worked knowing the others. Drafts are left out:
+   they are not for an agent, and may never be done. What the survey may
+   change, before any work:
+   - the order and `blocked_by`, when one item plainly needs another first;
+   - a line in `findings` pointing at a related item;
+   - **your own items**: reword, split or merge them, the reason in a thread
+     entry;
+   - **the owner's items**: a merge or a split is proposed as a `question`
+     on the item, never made. They stay the owner's to rewrite until you
+     first work them, and a merge drops one, which needs their agreement.
 1. **What the owner said.** Everything `unread`, as in "Process the owner's
    replies". Most of the time this is the point of the launch.
 2. **To do.** Each `todo` from the top that nothing blocks.
@@ -276,7 +288,7 @@ on no card (a reply that reads as cut off, a clash with the project's rules, a
 problem outside the tracker), say only that, in a line.
 
 With an id, `/tracker work <file> <id>`: run `tracker.py show <file> <id>` and
-work that item only.
+work that item only, with no survey.
 
 ## At the start of a session
 

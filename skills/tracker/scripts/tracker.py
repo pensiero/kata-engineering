@@ -9,6 +9,7 @@ to read or write it — any agent can edit the JSON by hand and run `check`.
     tracker.py check   PATH
     tracker.py build   PATH                  # check, date what closed, then write PATH's page
     tracker.py brief   [PATH]                # what needs the agent, in a few lines; refreshes a stale page
+    tracker.py survey  PATH                  # every to-do and item in progress, a few lines each
     tracker.py show    PATH ID               # one item in full
     tracker.py render  PATH [--status todo]
     tracker.py reply   PATH ID TEXT          # one owner reply
@@ -66,6 +67,7 @@ CHANGES = ASSETS / "changes.js"   # shared with the Kata hub: what changed on a 
 STATUS_LABEL = {"draft": "Draft", "todo": "To do", "doing": "In progress", "done": "Done", "dropped": "Not doing"}
 BRIEF_LIST = 5        # items per list in `brief`
 BRIEF_TEXT = 90       # characters per line in `brief`
+SURVEY_TEXT = 240     # characters of each field in `survey`
 
 
 class Refused(Exception):
@@ -742,6 +744,27 @@ def brief(t, source):
     return "\n".join(lines) + "\n"
 
 
+def survey(t, source):
+    """Every to-do and item in progress, in the list's order, with the first
+    lines of what it says: what an agent reads before working any of them, so
+    each item is worked knowing the others. Drafts are left out: they are not
+    for an agent, and may never be done. `show` gives an item in full."""
+    rows = [i for i in t["items"] if i["status"] in ("todo", "doing")]
+    lines = [f"{t['title']} ({source}): {len(rows)} to do or in progress" + ("" if rows else ", nothing to survey")]
+    for i in rows:
+        tags = [STATUS_LABEL[i["status"]].lower(), i.get("kind", "task")]
+        tags += ["owner's own to-do"] if i.get("for") == "me" else []
+        tags += ["needs the owner"] if needs_you(i) else []
+        tags += ["from the owner, not yet seen"] if pending(i) else []
+        tags += ["blocked by " + ", ".join(i["blocked_by"])] if i.get("blocked_by") else []
+        tags += ["plan doc " + i["doc"]] if i.get("doc") else []
+        lines.append(f"[{i['id']}] {i['title']} · " + ", ".join(tags))
+        for field in ("context", "findings", "plan", "question"):
+            if i.get(field):
+                lines.append(f"  {field}: " + clip(i[field], SURVEY_TEXT))
+    return "\n".join(lines) + "\n"
+
+
 def show(t, iid):
     return json.dumps(find(t, iid), indent=2, ensure_ascii=False) + "\n"
 
@@ -769,6 +792,7 @@ def main(argv=None):
     a = sub.add_parser("check");  a.add_argument("path")
     a = sub.add_parser("build");  a.add_argument("path")
     a = sub.add_parser("brief");  a.add_argument("path", nargs="?")
+    a = sub.add_parser("survey"); a.add_argument("path")
     a = sub.add_parser("show");   a.add_argument("path"); a.add_argument("id")
     a = sub.add_parser("render"); a.add_argument("path"); a.add_argument("--status")
     a = sub.add_parser("reply");  a.add_argument("path"); a.add_argument("id", nargs="?"); a.add_argument("text", nargs="?")
@@ -815,6 +839,9 @@ def main(argv=None):
         rebuilt = refresh_page(args.path, t)
         if rebuilt:
             print(f"(Rebuilt {rebuilt}: it was out of date. Commit it with your work.)")
+        return 0
+    if args.cmd == "survey":
+        sys.stdout.write(survey(t, args.path))
         return 0
     if args.cmd == "show":
         try:

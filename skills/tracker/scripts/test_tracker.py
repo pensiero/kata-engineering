@@ -562,6 +562,19 @@ class Brief(unittest.TestCase):
         self.assertNotIn("Not yet", text)
         self.assertIn("… and", text)
 
+    def test_survey_shows_every_to_do_and_item_in_progress_in_order_and_never_a_draft_or_the_archive(self):
+        t = sample()
+        tracker.add(t, "Not yet", status="draft")
+        t["items"][0].update(status="doing", context="It breaks " + "often " * 80, plan="Patch it.")
+        text = tracker.survey(t, "TRACKER.json")
+        self.assertIn("2 to do or in progress", text.splitlines()[0])
+        self.assertLess(text.index("[T1] Fix the thing · in progress, task"), text.index("[T2] Pick a colour · to do, decision, needs the owner"))
+        self.assertIn("  plan: Patch it.", text)
+        self.assertIn("  question: Blue or green?", text)
+        self.assertTrue(all(len(l) <= tracker.SURVEY_TEXT + 20 for l in text.splitlines()))
+        self.assertNotIn("Not yet", text)
+        self.assertNotIn("Old idea", text)
+
     def test_brief_without_a_path_reads_the_tracker_of_the_repository_only(self):
         with tempfile.TemporaryDirectory() as d:
             tracker.save(Path(d) / "TRACKER.json", sample())
