@@ -30,7 +30,6 @@ details.item .detail textarea { background: var(--surface); }
 /* A plan document, read in place of the list. */
 .reading { padding: 20px 24px 24px; }
 .reading .row[aria-current="true"] { background: var(--accent-soft); }
-.next-unread { display: flex; justify-content: flex-end; margin-top: 12px; }
 @media (max-width: 560px) { .wrap { padding-top: 24px; } .row .where { display: none; } }
 </style>
 </head>
@@ -56,7 +55,6 @@ details.item .detail textarea { background: var(--surface); }
 
 <script>
 const STATUS = { draft: "Draft", todo: "To do", doing: "In progress", done: "Done", dropped: "Not doing" };
-const QUESTION = { decision: "Decide on this", check: "Check this" };   // else "Answer this", as the hub says
 /* Needs you filters To do and In progress; the stages keep the one order they
    are ever shown in. The hub has the same tabs. */
 const NEEDS = "needs";
@@ -64,7 +62,7 @@ const UNREAD = "unread";   // the other filter: what an agent changed since the 
 const FILTERS = [[NEEDS, "Needs you"], [UNREAD, "Unread"]];
 const STAGES = [["draft", "Draft"], ["todo", "To do"], ["doing", "In progress"], ["archive", "Archive"]];
 const closed = (it) => it.status === "done" || it.status === "dropped";
-const needsYou = (it) => (it.status === "todo" || it.status === "doing") && !it.unread && (it.for === "me" || !!it.question);
+// needsYou, askOf, entryBody: changes.js, shared with the hub.
 const stageOf = (it) => closed(it) ? "archive" : it.status;
 const inTab = (it, k) => k === NEEDS ? needsYou(it) : k === UNREAD ? unseen(it) : stageOf(it) === k;
 /* An item read while Unread is open stays listed there, no longer bold,
@@ -92,7 +90,8 @@ const saveDrafts = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(
    opened it, kept in this browser. The first visit counts everything as read. */
 const SEEN_KEY = "tracker-seen:" + location.pathname + location.search;
 let marks = {};            // item id -> its mark now; empty on an item no agent has touched
-let seen = {};             // item id -> its mark when the owner last opened it
+let seen = {};             // item id -> its mark when the owner last opened it, or UNSEEN when they marked it unread
+const UNSEEN = "unread";   // never a mark (marks are hex)
 let justRead = new Set();
 /* And what each card showed then (changes.js `snapshotOf`), so a card an
    agent changed since shows what changed. Opening it keeps the old one in
@@ -101,7 +100,15 @@ const SNAP_KEY = "tracker-snapshots:" + location.pathname + location.search;
 let snaps = {};            // item id -> what its card showed when last opened
 let before = {};           // item id -> the snapshot it was opened against, while it is open
 const saveSeen = () => { try { localStorage.setItem(SEEN_KEY, JSON.stringify(seen)); localStorage.setItem(SNAP_KEY, JSON.stringify(snaps)); } catch (e) {} };
-const unseen = (it) => !!marks[it.id] && seen[it.id] !== marks[it.id];
+/* Unread: an agent changed it since the owner last opened it (or wrote it and
+   they never have), or they marked it unread. Their own untouched items never are. */
+const unseen = (it) => seen[it.id] === UNSEEN || !!marks[it.id] && seen[it.id] !== marks[it.id];
+function markUnread(it, d) {
+  seen[it.id] = UNSEEN; delete before[it.id]; saveSeen();
+  justRead.delete(it.id);
+  if (d) d.open = false;
+  render();
+}
 function read(it) {
   if (!it || !unseen(it)) return false;
   if (snaps[it.id]) before[it.id] = snaps[it.id];
@@ -110,24 +117,35 @@ function read(it) {
   return true;
 }
 const changesOf = (it) => cardChanges(before[it.id] || (unseen(it) ? snaps[it.id] : null), it);
-/* The unread item after this one, in the order Unread lists them (open items
-   first, then the archive), starting over at the top. */
-function nextUnread(id) {
-  const order = items().filter((i) => !closed(i)).concat(items().filter(closed));
-  const at = order.findIndex((i) => i.id === id);
-  return order.slice(at + 1).concat(order.slice(0, Math.max(at, 0))).find((i) => i.id !== id && unseen(i)) || null;
+/* The items of the tab open, in the order it lists them. */
+function rowsOf(k) {
+  const rows = items().filter((i) => listed(i, k));
+  if (k === "archive") rows.sort((a, b) => closedAt(b).localeCompare(closedAt(a)));   // newest first
+  if (k === UNREAD) rows.sort((a, b) => closed(a) - closed(b));                     // the archive last
+  return rows;
 }
-/* Open it where it is listed: on Unread when that is the tab, else in its stage. */
-function goNextUnread(id) {
-  const next = nextUnread(id);
-  if (!next) return;
-  if (tab !== UNREAD) tab = stageOf(next);
-  location.hash = encodeURIComponent(next.id);
+/* The item to read after this one, in the tab open: on Unread the next one
+   still unread (starting over at the top), elsewhere the next row. */
+const NEXT = { [NEEDS]: "Next for you", [UNREAD]: "Next unread", draft: "Next draft", todo: "Next to do", doing: "Next in progress", archive: "Next in the archive" };
+function nextOf(id) {
+  const k = openTab(), rows = rowsOf(k), at = rows.findIndex((i) => i.id === id);
+  if (k === UNREAD) return rows.slice(at + 1).concat(rows.slice(0, Math.max(at, 0))).find((i) => i.id !== id && unseen(i)) || null;
+  return at < 0 ? rows[0] || null : rows[at + 1] || null;
 }
-const unreadLeft = (id) => items().filter((i) => i.id !== id && unseen(i)).length;
-const nextButton = (it) => unreadLeft(it.id) ? el("div", { class: "next-unread" },
-  el("button", { type: "button", class: "btn quiet", title: "Open the next item an agent changed since you last read it (n)",
-    onclick: () => goNextUnread(it.id) }, `Next unread (${unreadLeft(it.id)}) →`)) : null;
+function goNext(id) {
+  const next = nextOf(id);
+  if (next) location.hash = encodeURIComponent(next.id);
+}
+/* Under a card: mark it unread again, and the next one in the tab. */
+function cardFoot(it) {
+  const next = nextOf(it.id), k = openTab();
+  const left = k === UNREAD ? items().filter((i) => i.id !== it.id && unseen(i)).length : 0;
+  return el("div", { class: "card-foot" },
+    unseen(it) ? null : el("button", { type: "button", class: "btn link", title: "Keep it under Unread, as if you had not opened it",
+      onclick: () => markUnread(it, document.getElementById(it.id)) }, "Mark unread"),
+    next ? el("button", { type: "button", class: "btn quiet", title: "The next item in this tab (n)", onclick: () => goNext(it.id) },
+      (NEXT[k] || "Next") + (left ? ` (${left})` : "") + " →") : null);
+}
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -202,7 +220,6 @@ function renderHead() {
 function section(label, text, cls = "") {
   return text ? el("div", { class: cls }, el("div", { class: "lbl" }, label), markdown(text, "text")) : null;
 }
-const questionLabel = (it) => needsYou(it) ? QUESTION[it.kind] || "Answer this" : "You were asked";
 
 function replyBox(it) {
   const ta = el("textarea", { id: "reply-" + it.id, "aria-label": "Reply about " + it.title,
@@ -242,7 +259,7 @@ function readingView(it) {
     doc.draw(),
     covers.length > 1 ? el("div", { class: "covers" }, el("div", { class: "lbl" }, "Items in this plan"), el("div", {}, covers.map(row))) : null,
     el("div", { class: "ask detail" },
-      needsYou(it) && it.question ? section(questionLabel(it), it.question, "question") : null,
+      needsYou(it) && askOf(it) ? section(questionLabel(it, true), askOf(it), "question") : null,
       it.for === "me" && it.fresh ? null : replyBox(it)));
 }
 
@@ -253,17 +270,22 @@ function showItem(id) {
   location.hash = encodeURIComponent(id);
 }
 
-/* A card, in the one order every card has: what was asked, what was found,
-   the plan, what was decided and done, the conversation, and last the
-   question, just above the reply box. Drawn against what it showed when the
+/* A card: what the task is now (what is wanted, the plan, or once closed what
+   was done), then the conversation, where what was found, what was decided and
+   the question are, then the reply box. Drawn against what it showed when the
    owner last opened it, when an agent changed it since. */
 function detail(it) {
   const ch = changesOf(it);
   const part = (label, text, key, cls, was) => cardPart(label, text, key, ch, cls, was);
   const fresh = (m) => !!ch && ch.fresh(m);
-  const thread = (it.thread || []).map((m) => el("div", { class: "msg " + m.by + (fresh(m) ? " fresh" : "") },
-    el("span", { class: "who" }, (m.by === "owner" ? "You" : "Agent") + ", " + when(m.at), fresh(m) ? el("span", { class: "change-tag" }, "New") : null),
-    markdown(m.text)));
+  const thread = (it.thread || []).map((m) => {
+    const body = entryBody(it, m);
+    if (!body) return null;
+    if (isPlanMark(m)) return el("div", { class: "msg event-line" }, el("span", { class: "who" }, when(m.at)), body);
+    return el("div", { class: "msg " + m.by + (fresh(m) ? " fresh" : "") },
+      el("span", { class: "who" }, (m.by === "owner" ? "You" : "Agent") + ", " + when(m.at), fresh(m) ? el("span", { class: "change-tag" }, "New") : null),
+      body);
+  }).filter(Boolean);
   const table = it.table && it.table.length ? cardMark(el("div", { class: "tw part" }, el("table", { class: "mini" },
     el("tr", {}, ...it.table[0].map((c) => el("th", {}, String(c)))),
     ...it.table.slice(1).map((r) => el("tr", {}, ...r.map((c) => el("td", {}, String(c))))))), "table", ch) : null;
@@ -271,16 +293,19 @@ function detail(it) {
   return el("div", { class: "detail" },
     moved ? el("div", { class: "status-line" }, el("span", { class: "dot " + it.status }), STATUS[it.status], moved) : null,
     part("Context", contextOf(it), "context", "", ch && contextOf({ title: ch.was.title, context: ch.was.context })),
-    part("What was found", it.findings, "findings"), table,
-    docLink(it, ch), part(needsYou(it) ? "Proposal" : "Plan", it.plan, "plan"), part("Decided", it.decision, "decision"),
-    part(it.status === "dropped" ? "Why not" : it.status === "done" ? "What was done" : "Progress", it.outcome, "outcome"),
+    docLink(it, ch), table,
+    closed(it) ? part(it.status === "dropped" ? "Why not" : "What was done", it.outcome, "outcome") : part("Plan", it.plan, "plan"),
+    !closed(it) ? part("Progress", it.outcome, "outcome") : null,
+    closed(it) && it.plan ? planFolded(it.plan) : null,
     (it.refs || []).length ? cardMark(el("p", { class: "refs part" }, it.refs.join(", ")), "refs", ch) : null,
     (it.blocked_by || []).length ? part("Waits for", it.blocked_by.join(", "), "blocked_by") : null,
     thread.length ? el("div", { class: "thread" }, thread) : null,
-    part(questionLabel(it), it.question, "question", needsYou(it) ? "question" : ""),
     it.for === "me" && it.fresh ? null : replyBox(it),
-    nextButton(it));
+    cardFoot(it));
 }
+
+/* Once an item is closed, its plan stays under what was done, folded. */
+const planFolded = (plan) => el("details", { class: "part planned" }, el("summary", { class: "lbl" }, "The plan"), markdown(plan, "text"));
 
 /* Opening an item's card reads it. */
 function itemEl(it) {
@@ -353,9 +378,7 @@ function render() {
     if (focused) { const f = document.getElementById(focused); if (f) { f.focus(); try { f.setSelectionRange(caret, caret); } catch (e) {} } }
     return;
   }
-  const open = openTab();
-  const rows = items().filter((i) => listed(i, open));
-  if (open === "archive") rows.sort((a, b) => closedAt(b).localeCompare(closedAt(a)));   // newest first
+  const rows = rowsOf(openTab());
   $("list").replaceChildren(rows.length ? el("div", { class: "items" }, rows.map(itemEl)) : el("p", { class: "empty" }, "No items yet."));
   if (focused) { const f = document.getElementById(focused); if (f) { f.focus(); try { f.setSelectionRange(caret, caret); } catch (e) {} } }
 }
@@ -368,7 +391,13 @@ try {
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(SEEN_KEY) || "null"); } catch (e) {}
   try { snaps = JSON.parse(localStorage.getItem(SNAP_KEY) || "{}") || {}; } catch (e) {}
-  if (stored && typeof stored === "object") seen = stored; else seen = Object.assign({}, marks);
+  // Never opened in this browser: nothing is read yet.
+  if (stored && typeof stored === "object") seen = stored;
+  // Read before schema 5 moved what was found, asked and decided into the conversation: still read.
+  for (const [id, old] of Object.entries(data.marks_v4 || {})) {
+    const it = items().find((i) => i.id === id);
+    if (it && seen[id] === old) { seen[id] = marks[id]; snaps[id] = snapshotOf(it); }
+  }
   // What has been read as it stands is kept as it stands, so its next change can be shown.
   for (const it of items()) if (!snaps[it.id] && (!marks[it.id] || seen[it.id] === marks[it.id])) snaps[it.id] = snapshotOf(it);
   saveSeen();
@@ -386,11 +415,11 @@ try {
     }
   };
   window.addEventListener("hashchange", route);
-  /* n: the next unread item, after the one open (or the first). */
+  /* n: the next item in the tab, after the one open (or its first). */
   document.addEventListener("keydown", (e) => {
     if (e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
     const h = decodeURIComponent(location.hash.slice(1));
-    goNextUnread(h.startsWith("read=") ? h.slice(5) : h);
+    goNext(h.startsWith("read=") ? h.slice(5) : h);
   });
   forgetMerged(); newBox(); route();
 } catch (e) {

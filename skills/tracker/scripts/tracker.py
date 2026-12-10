@@ -39,13 +39,15 @@ import tempfile
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-SCHEMA = 4
-SCHEMAS = (1, 2, 3, 4)   # older files: `load` brings them up to date, and any write sets 4
+SCHEMA = 5
+SCHEMAS = (1, 2, 3, 4, 5)   # older files: `load` brings them up to date, and any write sets 5
 STATUSES = ("draft", "todo", "doing", "done", "dropped")   # the order they are always shown in
 CLOSED = ("done", "dropped")
 KINDS = ("task", "decision", "check")
 FOR = ("agent", "me")
 AUTHORS = ("owner", "agent")
+LABELS = ("found", "decided")   # what an agent entry may say it is
+MOVED = ("findings", "question", "decision")   # schema 4's card parts, now entries in the conversation
 MAX_TITLE = 60        # "<Project> · <scope>"
 MAX_SUMMARY = 240     # two sentences: what it holds, how long it lives
 
@@ -84,11 +86,13 @@ def load(path):
 
 
 def up_to_date(t):
-    """Older trackers had sections, a status `waiting`, and an empty `spawned`
-    on items (when an item could grow into a tracker of its own); an agent may
-    still write them out of habit. Sections become the one list they add up to,
-    keeping their order, and `waiting` becomes `todo`: its question is what
-    says it needs the owner. Nothing past this point knows about either."""
+    """Older trackers had sections, a status `waiting`, an empty `spawned` on
+    items (when an item could grow into a tracker of its own), and, until
+    schema 5, `findings`, `question` and `decision` on the card; an agent may
+    still write any of them out of habit. Sections become the one list they add
+    up to, keeping their order, `waiting` becomes `todo`, and the three card
+    parts become entries in the item's conversation (`into_thread`). Nothing
+    past this point knows about any of them."""
     if not isinstance(t, dict) or not isinstance(t.get("items"), list):
         return t
     groups = t.pop("groups", None)
@@ -102,7 +106,63 @@ def up_to_date(t):
                 i.pop("spawned", None)
             if i.get("status") == "waiting":
                 i["status"] = "todo"
+            into_thread(i)
     return t
+
+
+def into_thread(it):
+    """Schema 4's `findings`, `question` and `decision` as agent entries, each
+    saying which part it was (`from`), so `v4_view` can put the card back as it
+    was. Where they go is a guess from the order things usually happen in:
+    what was found and the question come before the owner's last replies when
+    those answered them (the item is unread, or something was decided), else
+    last; what was decided comes last."""
+    moved = {k: str(it.pop(k)).strip() for k in MOVED if k in it}
+    moved = {k: v for k, v in moved.items() if v}
+    if not moved:
+        return
+    thread = it.setdefault("thread", [])
+    if not isinstance(thread, list):
+        return
+    last_agent = max((n for n, m in enumerate(thread) if isinstance(m, dict) and m.get("by") != "owner"), default=-1)
+    tail = len(thread) - last_agent - 1    # the owner's entries after the agent's last
+    at = (it.get("updated") or it.get("created") or date.today().isoformat()) + "T00:00:00+00:00"
+    late = max([at] + [m.get("at", "") for m in thread if isinstance(m, dict)])
+    asked = []
+    if "findings" in moved:
+        asked.append({"by": "agent", "at": "", "label": "found", "text": moved["findings"], "from": "findings"})
+    if "question" in moved:
+        asked.append({"by": "agent", "at": "", "ask": moved["question"], "from": "question"})
+    if asked and tail and (it.get("unread") or "decision" in moved):
+        where = len(thread) - tail
+        for m in asked:
+            m["at"] = thread[where]["at"]
+        thread[where:where] = asked
+    else:
+        for m in asked:
+            m["at"] = late
+        thread += asked
+    if "decision" in moved:
+        thread.append({"by": "agent", "at": late, "label": "decided", "text": moved["decision"], "from": "decision"})
+
+
+def v4_view(it):
+    """The item as schema 4 drew its card: the entries `into_thread` made put
+    back as card parts, the plan marks and what schema 5 added to entries left
+    out. Its `mark_v4` is what an owner who read the card before the change
+    has kept, so the change alone does not make the card unread."""
+    view = {k: v for k, v in it.items() if k != "thread"}
+    thread = []
+    for m in it.get("thread") or []:
+        if not isinstance(m, dict) or is_plan_mark(m):
+            continue
+        if m.get("from") in MOVED:
+            view[m["from"]] = m.get("text") or m.get("ask") or ""
+            continue
+        thread.append({k: v for k, v in m.items() if k not in ("label", "ask")})
+    if thread:
+        view["thread"] = thread
+    return view
 
 
 def save(path, tracker):
@@ -191,16 +251,73 @@ def problems(t):
             out.append(f"{where}: 'thread' must be a list.")
             thread = []
         for m in thread:
-            if not (isinstance(m, dict) and m.get("by") in AUTHORS
-                    and str(m.get("text") or "").strip() and m.get("at")):
-                out.append(f"{where}: every thread entry needs 'by' (owner|agent), 'at' and 'text'.")
+            problem = entry_problem(m)
+            if problem:
+                out.append(f"{where}: {problem}")
                 break
+        for k in MOVED:
+            if k in it:
+                out.append(f"{where}: '{k}' is not a card part any more: write it as an entry in the thread "
+                           "(reference/schema.md, \"The conversation\"). `build` moves it there for you.")
         if not isinstance(it.get("refs", []), list):
             out.append(f"{where}: 'refs' must be a list.")
         table = it.get("table")
         if table is not None and not (isinstance(table, list) and all(isinstance(r, list) for r in table)):
             out.append(f"{where}: 'table' must be a list of rows, the first being the header.")
     return out
+
+
+def entry_problem(m):
+    """What is wrong with one thread entry, or ''."""
+    if not (isinstance(m, dict) and m.get("by") in AUTHORS and m.get("at")):
+        return "every thread entry needs 'by' (owner|agent) and 'at'."
+    if is_plan_mark(m):
+        return "" if m["by"] == "agent" else "a plan mark ('plan') is written by build, as the agent's."
+    if not (str(m.get("text") or "").strip() or str(m.get("ask") or "").strip()):
+        return "every thread entry needs 'text' (an agent's may have only 'ask')."
+    if m["by"] == "owner" and ("label" in m or "ask" in m):
+        return "'label' and 'ask' are for the agent's entries."
+    if m.get("label") not in (None, *LABELS):
+        return f"an entry's 'label' is one of {', '.join(LABELS)}."
+    if "ask" in m and (not isinstance(m["ask"], str) or "\n" in m["ask"].strip()):
+        return "an entry's 'ask' is the question, on one line."
+    return ""
+
+
+def is_plan_mark(m):
+    """An entry `build` adds when an item's plan changes: the plan as it became."""
+    return isinstance(m, dict) and isinstance(m.get("plan"), str) and not m.get("text") and not m.get("ask")
+
+
+def talk(it):
+    """The conversation without the plan marks: what the owner and the agent said."""
+    return [m for m in it.get("thread") or [] if isinstance(m, dict) and not is_plan_mark(m)]
+
+
+def ask(it):
+    """The question waiting on the owner: the last thing said is the agent's,
+    and it asks. Else ''."""
+    said_ = talk(it)
+    last = said_[-1] if said_ else {}
+    return str(last.get("ask") or "").strip() if last.get("by") == "agent" else ""
+
+
+def decided(it):
+    """Everything settled on the item, oldest first."""
+    return [m["text"] for m in talk(it) if m.get("label") == "decided" and m.get("text")]
+
+
+def mark_plans(t):
+    """Keep each plan's history: when an item's plan is not the one its last
+    plan mark holds, add a mark with the plan as it is now. The first is the
+    plan as first written; each one after it is drawn as "Plan changed"."""
+    for it in t["items"]:
+        plan = str(it.get("plan") or "").strip()
+        if not plan:
+            continue
+        marks = [m for m in it.get("thread") or [] if is_plan_mark(m)]
+        if not marks or marks[-1]["plan"] != plan:
+            it.setdefault("thread", []).append({"by": "agent", "at": now_iso(), "plan": plan})
 
 
 # ---------------------------------------------------------------- render
@@ -236,10 +353,10 @@ def render(t, status=None):
         lines += [f"## {STATUS_LABEL[s]}", ""]
         for i in rows:
             lines.append(f"- **{i['id']}** {i['title']}" + (" (needs you)" if needs_you(i) else ""))
-            if needs_you(i) and i.get("question"):
-                lines += under("Question", i["question"])
-            if i.get("decision"):
-                lines += under("Decided", i["decision"])
+            if needs_you(i) and ask(i):
+                lines += under("Question", ask(i))
+            for d in decided(i):
+                lines += under("Decided", d)
             if i.get("doc"):
                 lines += under("Plan document", i["doc"])
             if s in CLOSED:
@@ -292,24 +409,31 @@ def doc_problems(t, path):
 
 # What an agent writes on an item that its card shows: a change to any of them
 # is news for the owner. Their own replies, the flags and the dates are not.
-SHOWN = ("title", "kind", "status", "for", "context", "findings", "plan", "doc", "question",
-         "decision", "outcome", "refs", "table", "blocked_by")
+SHOWN = ("title", "kind", "status", "for", "context", "plan", "doc", "outcome", "refs", "table", "blocked_by")
+SHOWN_V4 = SHOWN + MOVED
 
 
 def agent_entries(it):
-    return [m for m in it.get("thread") or [] if isinstance(m, dict) and m.get("by") != "owner"]
+    """The agent's entries, plan marks left out: a changed plan is news on the card already."""
+    return [m for m in talk(it) if m.get("by") != "owner"]
 
 
-def mark(it):
+def mark(it, fields=SHOWN):
     """A short token that changes whenever an agent changes what an item's card
     shows; the page and the hub compare it with the one the owner last opened
     to tell what they have not read. Empty on an item the owner added that no
     agent has touched yet (`fresh`): there is nothing new on it to read."""
     if it.get("fresh"):
         return ""
-    shown = {k: it[k] for k in SHOWN if it.get(k) not in (None, "", [], {})}
+    shown = {k: it[k] for k in fields if it.get(k) not in (None, "", [], {})}
     shown["thread"] = agent_entries(it)
     return hashlib.sha1(json.dumps(shown, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
+
+
+def mark_v4(it):
+    """The mark schema 4 gave this item as it stood before schema 5: an owner
+    who read it then has read it now, unless an agent changed it since."""
+    return mark(v4_view(it), SHOWN_V4)
 
 
 def snapshot(it):
@@ -330,6 +454,10 @@ def build_page(t, source, docs=None, root=""):
     page. Deterministic, so rebuilding an unchanged tracker leaves git clean."""
     marks = {i["id"]: mark(i) for i in t["items"]}
     data = {"source": source, "tracker": t, "docs": docs or {}, "marks": marks}
+    old = {i["id"]: mark_v4(i) for i in t["items"] if any(m.get("from") for m in talk(i))}
+    old = {k: v for k, v in old.items() if v and v != marks[k]}
+    if old:
+        data["marks_v4"] = old       # read before schema 5 counts as read
     if root:
         data["root"] = root
     data = json.dumps(data, ensure_ascii=False, indent=1)
@@ -446,7 +574,7 @@ def needs_you(it):
     expected of a closed one."""
     if it["status"] not in ("todo", "doing") or it.get("unread"):
         return False
-    return it.get("for") == "me" or bool(str(it.get("question") or "").strip())
+    return it.get("for") == "me" or bool(ask(it))
 
 
 def pending(it):
@@ -661,6 +789,7 @@ def stamp(t):
 def finish(path, t):
     """Write a valid tracker and its page."""
     stamp(t)
+    mark_plans(t)
     t["schema"] = SCHEMA
     save(path, t)
     return write_page(path, t)
@@ -730,10 +859,10 @@ def brief(t, source):
     new = [i for i in items if pending(i)]
     lists = [
         ("From the owner, not yet seen", new, 10,
-         lambda i: "new: " + clip(said(i)) if i.get("fresh") or not i.get("thread")
-         else clip(i["title"], 40) + f" · {i['thread'][-1]['by']}: " + clip(i["thread"][-1]["text"], 50)),
+         lambda i: "new: " + clip(said(i)) if i.get("fresh") or not talk(i)
+         else clip(i["title"], 40) + f" · {talk(i)[-1]['by']}: " + clip(talk(i)[-1].get("text") or talk(i)[-1].get("ask") or "", 50)),
         ("Waiting on the owner", [i for i in agents if needs_you(i)], BRIEF_LIST,
-         lambda i: clip(i.get("question") or i["title"])),
+         lambda i: clip(ask(i) or i["title"])),
         ("Next to do", [i for i in agents if i["status"] == "todo" and not pending(i) and not needs_you(i)], BRIEF_LIST,
          lambda i: clip(i["title"]) + (" · blocked by " + ", ".join(i["blocked_by"]) if i.get("blocked_by") else "")),
         ("In progress", [i for i in agents if i["status"] == "doing" and not pending(i) and not needs_you(i)], BRIEF_LIST,
@@ -774,9 +903,15 @@ def survey(t, source):
         tags += ["blocked by " + ", ".join(i["blocked_by"])] if i.get("blocked_by") else []
         tags += ["plan doc " + i["doc"]] if i.get("doc") else []
         lines.append(f"[{i['id']}] {i['title']} · " + ", ".join(tags))
-        for field in ("context", "findings", "plan", "question"):
+        for field in ("context", "plan"):
             if i.get(field):
                 lines.append(f"  {field}: " + clip(i[field], SURVEY_TEXT))
+        said_ = talk(i)
+        if said_:
+            last = said_[-1]
+            what = (last.get("label") + ", " if last.get("label") else "") + ("asks" if last.get("ask") else "")
+            lines.append(f"  last, {last['by']}{' (' + what.strip(', ') + ')' if what else ''}: "
+                         + clip(last.get("ask") or last.get("text") or "", SURVEY_TEXT))
     return "\n".join(lines) + "\n"
 
 
@@ -878,8 +1013,7 @@ def main(argv=None):
         for iid in unknown:
             print(f"No item '{iid}': reply not added.", file=sys.stderr)
         if added:
-            save(args.path, t)
-            write_page(args.path, t)
+            finish(args.path, t)
         for iid, text in added:
             print(f"{iid}: {text}")
         if not added:

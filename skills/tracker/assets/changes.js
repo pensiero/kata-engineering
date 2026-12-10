@@ -16,10 +16,22 @@
   "use strict";
 
   /* The fields a card shows that an agent writes: tracker.py SHOWN. */
-  const SHOWN = ["title", "kind", "status", "for", "context", "findings", "plan", "doc", "question",
-    "decision", "outcome", "refs", "table", "blocked_by"];
+  const SHOWN = ["title", "kind", "status", "for", "context", "plan", "doc", "outcome", "refs", "table", "blocked_by"];
   const blank = (v) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
-  const agentEntries = (it) => (it.thread || []).filter((m) => m && m.by !== "owner");
+
+  /* The conversation, as tracker.py reads it: a plan mark is an entry `build`
+     adds when the plan changes; the rest is what the owner and the agent said.
+     The question waiting on the owner is the agent's last word, when it asks. */
+  const isPlanMark = (m) => !!m && typeof m.plan === "string" && !m.text && !m.ask;
+  const talk = (it) => (it.thread || []).filter((m) => m && !isPlanMark(m));
+  const agentEntries = (it) => talk(it).filter((m) => m.by !== "owner");
+  window.isPlanMark = isPlanMark;
+  window.askOf = function (it) {
+    const t = talk(it), last = t[t.length - 1];
+    return last && last.by === "agent" && last.ask ? String(last.ask).trim() : "";
+  };
+  /* Waiting on the owner: an open item whose last word is the agent's question, or a to-do of theirs. */
+  window.needsYou = (it) => (it.status === "todo" || it.status === "doing") && !it.unread && (it.for === "me" || !!window.askOf(it));
 
   window.SHOWN = SHOWN;
   window.snapshotOf = function (it) {
@@ -184,6 +196,45 @@
       if (body.isConnected && body.scrollHeight <= body.clientHeight + 4) { part.classList.remove("folded"); part.removeAttribute("title"); }
     });
   }
+
+  // ------------------------------------------------------------ the conversation
+
+  const QUESTION = { decision: "Decide on this", check: "Check this" };   // else "Answer this"
+  const LABEL = { found: "Found", decided: "Decided" };
+
+  /* The question waiting on the owner is labelled by the item's kind; one already answered is "Asked". */
+  window.questionLabel = (it, open) => open ? QUESTION[it.kind] || "Answer this" : "Asked";
+
+  /* What one entry says, for a page to put in its own bubble: its label (Found,
+     Decided), its text, and the question it ends with, set apart; the question
+     still waiting on the owner stands out. A plan mark is a line saying the
+     plan changed, with the plan before it on demand; the first mark (the plan
+     as first written) draws nothing: the plan is on the card. */
+  window.entryBody = function (it, m) {
+    const thread = it.thread || [];
+    if (isPlanMark(m)) {
+      const marks = thread.filter(isPlanMark), at = marks.indexOf(m);
+      if (at < 1) return null;
+      const line = el("div", "event");
+      line.append(el("span", "", "Plan changed"));
+      const before = el("button", "btn link before", "Before");
+      before.type = "button";
+      const old = window.markdown(marks[at - 1].plan, "text"); old.classList.add("was-text"); old.hidden = true;
+      before.addEventListener("click", () => { old.hidden = !old.hidden; before.textContent = old.hidden ? "Before" : "Hide before"; });
+      line.append(before, old);
+      return line;
+    }
+    const out = document.createDocumentFragment();
+    if (m.label && LABEL[m.label]) out.append(el("span", "entry-label " + m.label, LABEL[m.label]));
+    if (m.text) out.append(window.markdown(m.text, "text"));
+    if (m.ask) {
+      const t = talk(it), open = t[t.length - 1] === m && window.needsYou(it);
+      const q = el("div", "ask-line" + (open ? " open" : ""));
+      q.append(el("div", "lbl", window.questionLabel(it, open)), window.markdown(m.ask, "text"));
+      out.append(q);
+    }
+    return out;
+  };
 
   /* "Was To do", beside the status, when it moved. */
   window.statusWas = function (ch, labels) {

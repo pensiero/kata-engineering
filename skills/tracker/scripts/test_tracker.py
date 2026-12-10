@@ -19,7 +19,7 @@ def sample():
     t["items"] = [
         {"id": "T1", "title": "Fix the thing", "status": "todo"},
         {"id": "T2", "title": "Pick a colour", "status": "todo",
-         "kind": "decision", "question": "Blue or green?", "thread": []},
+         "kind": "decision", "thread": [{"by": "agent", "at": "2026-10-04T09:00:00+00:00", "ask": "Blue or green?"}]},
         {"id": "T3", "title": "Old idea", "status": "dropped",
          "outcome": "Not worth it: nobody asked."},
     ]
@@ -77,8 +77,12 @@ class Mark(unittest.TestCase):
         it["thread"].append({"by": "agent", "at": "2030-01-01T00:00:00+00:00", "text": "Blue it is."})
         after = tracker.mark(it)
         self.assertNotEqual(after, before)
-        it["question"], it["decision"] = "", "Blue."
+        it["thread"].append({"by": "agent", "at": "2030-01-01T00:00:01+00:00", "label": "decided", "text": "Blue."})
         self.assertNotIn(tracker.mark(it), (before, after))
+        it["plan"] = "Paint it blue."
+        planned = tracker.mark(it)
+        tracker.mark_plans({"items": [it]})
+        self.assertEqual(tracker.mark(it), planned, "a plan mark is not news of its own: the plan on the card is")
 
     def test_an_item_no_agent_has_touched_has_nothing_to_read(self):
         t = sample()
@@ -128,7 +132,7 @@ class Replies(unittest.TestCase):
         self.assertTrue(tracker.needs_you(t["items"][1]))
         tracker.add_replies(t, [("T2", "Green.")])
         it = t["items"][1]
-        self.assertEqual((it["status"], it["question"]), ("doing", "Blue or green?"))
+        self.assertEqual((it["status"], it["thread"][0]["ask"]), ("doing", "Blue or green?"))
         self.assertFalse(tracker.needs_you(it))
         self.assertTrue(tracker.pending(it))
         typed = sample()
@@ -138,7 +142,7 @@ class Replies(unittest.TestCase):
     def test_deleting_the_answer_asks_the_question_again(self):
         t = sample()
         tracker.reply(t, "T2", "Green.")
-        tracker.delete_reply(t, "T2", 0, t["items"][1]["thread"][0]["at"])
+        tracker.delete_reply(t, "T2", 1, t["items"][1]["thread"][1]["at"])
         self.assertTrue(tracker.needs_you(t["items"][1]))
         self.assertFalse(tracker.pending(t["items"][1]))
 
@@ -147,11 +151,13 @@ class Replies(unittest.TestCase):
         tracker.reply(t, "T2", "Which greens are there?")
         it = t["items"][1]
         del it["unread"]                                     # the agent read it, and asks again
-        it["question"] = "Dark or light green?"
+        self.assertFalse(tracker.needs_you(it), "the last word is the owner's")
+        it["thread"].append({"by": "agent", "at": "2030-01-01T00:00:00+00:00", "text": "Two.", "ask": "Dark or light green?"})
         self.assertTrue(tracker.needs_you(it))
 
     def test_a_reply_is_appended_once(self):
         t = sample()
+        t["items"][1]["thread"] = []                        # nothing asked yet
         added, unknown = tracker.add_replies(t, [("T2", "Green.")], at="2026-10-05T10:00:00+00:00")
         self.assertEqual((added, unknown), ([("T2", "Green.")], []))
         self.assertEqual(t["items"][1]["thread"][-1],
@@ -238,7 +244,7 @@ class Order(unittest.TestCase):
         self.assertEqual(sorted(tracker.new_tracker("Demo · Plan", "What. Long-lived.")), ["items", "schema", "summary", "title"])
 
     def test_needs_you_is_a_tag_on_to_dos_and_work_in_progress_only(self):
-        ask = {"title": "x", "question": "Yes?"}
+        ask = {"title": "x", "thread": [{"by": "agent", "at": "x", "ask": "Yes?"}]}
         for status, needs in [("draft", False), ("todo", True), ("doing", True), ("done", False), ("dropped", False)]:
             self.assertEqual(tracker.needs_you(dict(ask, status=status)), needs, status)
         self.assertTrue(tracker.needs_you({"title": "x", "status": "todo", "for": "me"}))
@@ -365,6 +371,7 @@ class OwnerActions(unittest.TestCase):
 
     def test_a_typed_reply_is_never_skipped_as_a_duplicate(self):
         t = sample()
+        t["items"][1]["thread"] = []                        # nothing asked yet
         tracker.reply(t, "T2", "Yes.")
         tracker.reply(t, "T2", "Yes.")
         self.assertEqual([m["text"] for m in t["items"][1]["thread"]], ["Yes.", "Yes."])
@@ -431,6 +438,7 @@ class OwnerActions(unittest.TestCase):
 
     def test_a_reply_no_agent_has_read_can_be_edited_or_deleted(self):
         t = sample()
+        t["items"][1]["thread"] = []                        # nothing asked yet
         tracker.reply(t, "T2", "Blue.")
         tracker.reply(t, "T2", "No, wait.")
         first, second = t["items"][1]["thread"]
@@ -444,6 +452,7 @@ class OwnerActions(unittest.TestCase):
 
     def test_a_reply_the_agent_has_read_or_answered_stays(self):
         t = sample()
+        t["items"][1]["thread"] = []                        # nothing asked yet
         tracker.reply(t, "T2", "Blue.")
         at = t["items"][1]["thread"][0]["at"]
         t["items"][1]["thread"].append({"by": "agent", "at": at, "text": "Blue it is."})
@@ -501,7 +510,7 @@ def big():
     for n in range(80):
         t["items"].append({"id": f"B{n}", "title": f"Bulk item {n} " + "words " * 30,
                            "status": ("todo", "doing", "done", "todo")[n % 4],
-                           "question": "Ok?", "outcome": "Done."})
+                           "thread": [{"by": "agent", "at": "x", "ask": "Ok?"}], "outcome": "Done."})
     return t
 
 
@@ -570,7 +579,7 @@ class Brief(unittest.TestCase):
         self.assertIn("2 to do or in progress", text.splitlines()[0])
         self.assertLess(text.index("[T1] Fix the thing · in progress, task"), text.index("[T2] Pick a colour · to do, decision, needs the owner"))
         self.assertIn("  plan: Patch it.", text)
-        self.assertIn("  question: Blue or green?", text)
+        self.assertIn("  last, agent (asks): Blue or green?", text)
         self.assertTrue(all(len(l) <= tracker.SURVEY_TEXT + 20 for l in text.splitlines()))
         self.assertNotIn("Not yet", text)
         self.assertNotIn("Old idea", text)
@@ -606,7 +615,7 @@ class Brief(unittest.TestCase):
             self.assertNotIn("Rebuilt", out.getvalue())
 
     def test_show_prints_one_item_in_full(self):
-        self.assertEqual(json.loads(tracker.show(sample(), "T2"))["question"], "Blue or green?")
+        self.assertEqual(json.loads(tracker.show(sample(), "T2"))["thread"][0]["ask"], "Blue or green?")
         with self.assertRaises(tracker.Refused):
             tracker.show(sample(), "GONE")
 
@@ -657,7 +666,7 @@ class Page(unittest.TestCase):
             copied = Path(d) / "copied.txt"
             copied.write_text("Replies to Demo:\n\n[T1] Yes.\n")
             self.assertEqual(tracker.main(["reply", path, "--from", str(copied)]), 0)
-            self.assertEqual(tracker.load(path)["items"][0]["thread"][0]["text"], "Yes.")
+            self.assertEqual(tracker.load(path)["items"][0]["thread"][-1]["text"], "Yes.")
             self.assertIn("Yes.", (Path(d) / "TRACKER.html").read_text())
 
 
@@ -706,6 +715,71 @@ class PlanDocuments(unittest.TestCase):
     def test_render_names_the_document(self):
         t = sample(); t["items"][0]["doc"] = "plans/rates.md"
         self.assertIn("Plan document: plans/rates.md", tracker.render(t))
+
+
+class Conversation(unittest.TestCase):
+    """Schema 5: what was found, the question and what was decided are entries in the conversation."""
+
+    def old_item(self, **kw):
+        it = {"id": "Q", "title": "Pick", "status": "todo", "updated": "2026-10-05",
+              "thread": [{"by": "owner", "at": "2026-10-01T10:00:00+00:00", "text": "Look into it."}]}
+        it.update(kw)
+        return it
+
+    def test_an_open_question_moves_last_and_still_needs_the_owner(self):
+        it = self.old_item(findings="Two ways.", question="A or B?")
+        tracker.into_thread(it)
+        self.assertEqual([m.get("label") or m.get("ask") or m["text"] for m in it["thread"]], ["Look into it.", "found", "A or B?"])
+        self.assertNotIn("question", it)
+        self.assertTrue(tracker.needs_you(it))
+
+    def test_an_answered_question_sits_before_the_answer_and_the_decision_last(self):
+        it = self.old_item(findings="Two ways.", question="A or B?", decision="A.", unread=True)
+        it["thread"] = [{"by": "agent", "at": "2026-10-02T10:00:00+00:00", "text": "Looked."},
+                        {"by": "owner", "at": "2026-10-03T10:00:00+00:00", "text": "A."}]
+        tracker.into_thread(it)
+        self.assertEqual([m.get("from") or m["text"] for m in it["thread"]], ["Looked.", "findings", "question", "A.", "decision"])
+        self.assertEqual(tracker.decided(it), ["A."])
+        self.assertFalse(tracker.needs_you(it))
+
+    def test_a_card_read_before_schema_5_is_still_read_after_it(self):
+        it = self.old_item(findings="Two ways.", question="A or B?", plan="Try A.")
+        before = tracker.mark(dict(it), tracker.SHOWN_V4)
+        t = tracker.up_to_date({"items": [it]})
+        tracker.mark_plans(t)
+        self.assertEqual(tracker.mark_v4(it), before)
+        self.assertNotEqual(tracker.mark(it), before)
+        page = tracker.build_page(dict(sample(), items=[it]), "TRACKER.json")
+        data = json.loads(page.split('id="tracker-data">', 1)[1].split("</script>", 1)[0])
+        self.assertEqual(data["marks_v4"], {"Q": before})
+        it["thread"].append({"by": "agent", "at": "2030-01-01T00:00:00+00:00", "text": "Tried A."})
+        self.assertNotEqual(tracker.mark_v4(it), before, "a change after the move is news")
+
+    def test_build_keeps_the_plans_history(self):
+        t = sample()
+        it = t["items"][0]
+        it["plan"] = "First."
+        tracker.mark_plans(t)
+        tracker.mark_plans(t)
+        it["plan"] = "Second."
+        tracker.mark_plans(t)
+        self.assertEqual([m["plan"] for m in it["thread"]], ["First.", "Second."])
+        self.assertEqual(tracker.talk(it), [])
+        self.assertEqual(tracker.problems(t), [])
+
+    def test_entries_are_checked(self):
+        t = sample()
+        bad = [({"by": "owner", "at": "x", "text": "Hi", "ask": "Ok?"}, "'label' and 'ask' are for the agent"),
+               ({"by": "agent", "at": "x", "text": "Hi", "label": "maybe"}, "'label' is one of"),
+               ({"by": "agent", "at": "x", "ask": "One?\nTwo?"}, "on one line"),
+               ({"by": "agent", "at": "x"}, "needs 'text'"),
+               ({"by": "owner", "at": "x", "plan": "Mine."}, "written by build")]
+        for entry, says in bad:
+            t["items"][0]["thread"] = [entry]
+            self.assertIn(says, " ".join(tracker.problems(t)), entry)
+        t["items"][0]["thread"] = []
+        t["items"][0]["question"] = "Habit?"
+        self.assertIn("not a card part any more", " ".join(tracker.problems(t)))
 
 
 class Render(unittest.TestCase):

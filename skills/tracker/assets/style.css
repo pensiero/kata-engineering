@@ -154,9 +154,8 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .tab .flag .n { color: inherit; }
 .tab-gap { flex: none; width: 1px; margin: 10px 0 11px; background: var(--line); }
 
-/* An item's detail, in one order on every card: what was asked, what was
-   found, the plan, what was decided and done, the conversation, and last the
-   question, just above the reply box. */
+/* An item's detail: what the task is now (what is wanted, the plan, or what
+   was done), then the conversation, then the reply box. */
 .detail { display: flex; flex-direction: column; gap: 16px; }
 .detail .lbl { font-size: var(--t-s); font-weight: 600; color: var(--muted); margin-bottom: 3px; }
 .detail .text { max-width: 68ch; overflow-wrap: anywhere; }
@@ -170,6 +169,23 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .msg.owner { align-self: flex-end; background: var(--accent-soft); border-color: transparent; }
 .msg.pending { border-style: dashed; border-color: var(--accent); background: transparent; }
 .msg .who { display: block; font-size: var(--t-s); color: var(--muted); margin-bottom: 2px; }
+/* In an agent's entry: what it is (Found, Decided), and the question it ends with, set apart;
+   the one still waiting on the owner stands out, as the Needs you tag does. */
+.entry-label { display: inline-block; font-size: var(--t-s); font-weight: 600; color: var(--accent); margin-bottom: 2px; }
+.entry-label.decided { color: var(--ink); }
+.ask-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.ask-line:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.ask-line .lbl { font-size: var(--t-s); font-weight: 600; color: var(--muted); margin-bottom: 2px; }
+.msg:has(.ask-line.open) { background: var(--waiting-soft); border-color: transparent; }
+.ask-line.open .lbl { color: var(--waiting-ink); }
+/* A line in the conversation that nobody wrote: the plan changed. */
+.msg.event-line { max-width: none; align-self: stretch; background: none; border: 0; padding: 0 12px; color: var(--muted); font-size: var(--t-s); }
+.msg.event-line .who { display: inline; margin: 0 8px 0 0; }
+.msg.event-line .event { display: inline; }
+.msg.event-line .was-text { font-size: var(--t-m, 1rem); }
+.card-foot { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+details.planned > summary { cursor: pointer; }
+details.planned > .md { color: var(--muted); margin-top: 4px; }
 table.mini { border-collapse: collapse; font-size: var(--t-s); }
 table.mini td, table.mini th { padding: 3px 14px 3px 0; text-align: right; }
 table.mini th { font-weight: 600; color: var(--muted); }
