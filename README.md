@@ -20,7 +20,7 @@ It gives your projects a small amount of structure:
 2. project docs define architecture, contracts, and constraints
 3. the agent builds or reviews within those boundaries
 4. as the project grows, you can move from **Light** to **Standard** to **Full** tiers
-5. living docs (`PLAN.md`, `DECISIONS.md`) capture state that evolves — refreshed as you work, or in one pass via the review skill's Refresh mode
+5. living docs (`TRACKER.json`, `DECISIONS.md`) capture state that evolves — refreshed as you work, or in one pass via the review skill's Refresh mode
 
 ## Works with
 
@@ -86,8 +86,7 @@ kata-engineering/
 │   │       ├── architecture-full.md
 │   │       ├── contracts-standard.md
 │   │       ├── contracts-full.md
-│   │       ├── plan.md                    # Living docs — tier-agnostic
-│   │       └── decisions.md
+│   │       └── decisions.md               # Living doc — tier-agnostic
 │   ├── review/
 │   │   └── SKILL.md                   # Review skill (focused + health + tier + refresh)
 │   ├── harmonize/
@@ -154,7 +153,7 @@ Bootstraps a project whose deliverable is current knowledge rather than code: ra
 
 ### `tracker` — work, questions and outcomes, one item at a time
 
-Keeps the tracking half of `PLAN.md` exact, in a versioned `TRACKER.json`: one list in the order of work, where every item has a stage (draft, to do, in progress, done, not doing) and, when it waits for the owner, a Needs you tag, the plan, the question it is waiting on, the conversation, the decision taken and what was finally done, with commit references. One tracker per project: a review, an effort or a private part is items in that one list, never a second file. The agent sizes each item itself: it does it, splits it into items, or gives it a plan document.
+Keeps a project's work in a versioned `TRACKER.json`: one list in the order of work, where every item has a stage (draft, to do, in progress, done, not doing), a card saying what it is now (what is wanted, the plan, what was done, with commit references) and a conversation holding everything that happened: the owner's replies and the agent's findings, decisions and questions. An item whose last word is the agent's question needs the owner. One tracker per project: a review, an effort or a private part is items in that one list, never a second file. The agent sizes each item itself: it does it, splits it into items, or gives it a plan document.
 
 Beside each tracker sits a generated page (`TRACKER.html`): a static file the owner opens from disk, with no server and nothing uploaded. It shows the items in the same tabs as the hub (Needs you, then Draft, To do, In progress, Archive), takes replies item by item and new items from the owner; a "Copy for the agent" button hands them over, and the agent writes them into the file and rebuilds the page. The file stays the record and both are committed together. It can also propose turning an existing `PLAN.md` into a tracker, leaving the reasoning in the docs where it belongs.
 
@@ -179,8 +178,7 @@ Project docs fall into two categories with different discipline:
 | Structural integrity tests | stable | | |      ✓      |
 | Change governance | stable | | |      ✓      |
 | `DECISIONS.md` | living | optional | optional |      ✓      |
-| `PLAN.md` | living | optional | optional | recommended |
-| `TRACKER.json` (the tracking half of `PLAN.md`) | living | optional | optional | optional |
+| `TRACKER.json` (the project's work) | living | optional | recommended | recommended |
 
 Use **light** for scripts and personal tools. **Standard** for projects with APIs, persistence, or multiple modules. **Full** for production systems that need governance.
 
@@ -257,7 +255,7 @@ The following are sample prompts:
 > _Let's create a plan. I want to break the remaining work into phases — authentication first, then the API layer, then the CLI._
 
 **Refreshing living docs**
-> _Refresh the living docs. I've done a few sessions of work and PLAN.md is out of date._
+> _Refresh the living docs. I've done a few sessions of work and the tracker is out of date._
 
 **Tier upgrade**
 > _This project has grown. Let's upgrade from light to standard._

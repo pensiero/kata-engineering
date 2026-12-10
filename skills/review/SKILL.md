@@ -1,6 +1,6 @@
 ---
 name: review
-description: Review changes against the project's architecture and contracts, check project health and tier compliance, or refresh living docs (PLAN.md, TRACKER.json, DECISIONS.md). Use for reviews that judge work against the project's own docs, and for any project health task.
+description: Review changes against the project's architecture and contracts, check project health and tier compliance, or refresh living docs (TRACKER.json, DECISIONS.md). Use for reviews that judge work against the project's own docs, and for any project health task.
 ---
 
 # Review Skill
@@ -23,7 +23,7 @@ HEALTH    → broader project health check, including tier compliance
 REFRESH   → update living docs to match current reality (periodic maintenance)
 ```
 
-Focused and Health are **diagnostic** — they produce findings, not edits. Refresh is the only mode that writes to files, and it writes only to living docs (`PLAN.md`, `TRACKER.json`, `DECISIONS.md`).
+Focused and Health are **diagnostic** — they produce findings, not edits. Refresh is the only mode that writes to files, and it writes only to living docs (`TRACKER.json`, `DECISIONS.md`).
 
 When many findings need the human's decision, put them in the project's `TRACKER.json` as items (`tracker` skill) instead of a long list in chat.
 
@@ -95,7 +95,7 @@ Read `CONTRACTS.md`. For each invariant:
 
 ### Step 3: Tier compliance
 
-Tier definitions are canonical in `build` Phase 0 Step 3. Check the project against every requirement for its declared tier (`project_tier` in `ARCHITECTURE.md` frontmatter), plus:
+Tier definitions are in `build`, Bootstrap step 3. Check the project against every requirement for its declared tier (`project_tier` in `ARCHITECTURE.md` frontmatter), plus:
 
 - **Standard and up:** docs co-evolve with code — recent commits include doc updates when applicable
 - **Full:** a coverage map traces invariants to tests; recent major changes met the project's own requirements for major changes
@@ -145,14 +145,13 @@ Structure as:
 
 | | Edits? | Scope |
 |---|---|---|
-| `PLAN.md` | ✅ | mark completed items, update "Up Next", move deferred items, close answered open questions |
 | `TRACKER.json` | ✅ | close items that are done (with outcome and refs), add items for untracked work, rebuild its page (`tracker` skill) |
 | `DECISIONS.md` | ✅ | add missing entries for recent design choices visible in git history |
 | `ARCHITECTURE.md` | ❌ | flag drift, do not edit |
 | `CONTRACTS.md` | ❌ | flag drift, do not edit |
 | Code / tests | ❌ | flag issues, do not edit |
 
-If the project has no living docs, Refresh has nothing to do. Exit cleanly. If the project would benefit from one or both of them, suggest creating them directly from the templates in `skills/build/templates/` (`plan.md`, `decisions.md`) — do not route back to Bootstrap, which only runs on projects without `ARCHITECTURE.md`.
+If the project has no living docs, Refresh has nothing to do. If it would benefit from them, suggest a tracker (`tracker` skill) or `DECISIONS.md` (from `skills/build/templates/decisions.md`); do not route back to Bootstrap.
 
 ### Step 1: Gather reality
 
@@ -164,17 +163,9 @@ Establish what has changed since the living docs were last updated:
 
 Do not read the entire codebase. You're looking for signals of change, not doing a full review.
 
-### Step 2: Refresh `PLAN.md` or `TRACKER.json` (whichever exists)
+### Step 2: Refresh `TRACKER.json`
 
-`PLAN.md`:
-- Check off completed items — anything in "Up Next" that is now built, tested, and shipped
-- Move completed phases/milestones from "Up Next" to "Completed"
-- Update "Up Next" to reflect what's actually next given the current state (not wishful thinking from three sessions ago)
-- Move anything deferred to "Deferred" with a one-line reason
-- Close answered Open Questions — promote durable answers to `DECISIONS.md`
-- Prune "Completed" if it has grown into archaeology — keep enough history to understand the journey, not every checkmark forever
-
-`TRACKER.json`: the same moves, following the `tracker` skill — done items get `outcome` and `refs`, what was settled stays in the item's conversation, and deferred work is a `draft` saying what it waits for.
+Following the `tracker` skill: close what is done with `outcome` and `refs`, add items for work done or found that nobody tracked, turn deferred work into drafts saying what they wait for, and rebuild its page. A project still on a `PLAN.md` (or a `RESEARCH.md`): propose turning it into a tracker, as the `tracker` skill describes, and do not edit it meanwhile.
 
 ### Step 3: Refresh `DECISIONS.md` (if it exists)
 
@@ -183,15 +174,11 @@ Do not read the entire codebase. You're looking for signals of change, not doing
 - Do not invent rationale — if you can't determine the "why" from context, flag it for the human instead of guessing
 - Never rewrite old entries. Superseded decisions get a new entry that references the old one
 
-### Step 4: Fold legacy `RESEARCH.md` (if it exists)
+### Step 4: Flag stable drift
 
-`RESEARCH.md` is no longer a Kata artifact. If a project still has one: move its open questions into `PLAN.md`'s Open Questions section, promote durable findings to `DECISIONS.md` entries, then delete the file (git history is the archive). Confirm with the human before deleting.
+If you noticed during Steps 1–3 that stable docs (`ARCHITECTURE.md`, `CONTRACTS.md`) no longer match the code, **do not edit them**. List the drift at the end of your summary. The human decides whether to fix it directly or run a Health Check.
 
-### Step 5: Flag stable drift
-
-If you noticed during Steps 1–4 that stable docs (`ARCHITECTURE.md`, `CONTRACTS.md`) no longer match the code, **do not edit them**. List the drift at the end of your summary. The human decides whether to fix it directly or run a Health Check.
-
-### Step 6: Report and commit
+### Step 5: Report and commit
 
 Briefly state:
 - Which living docs were refreshed and what was changed (file-by-file summary)
@@ -210,14 +197,6 @@ Commit the living doc updates together, with a message like `chore: refresh livi
 
 ## Review Principles
 
-### Evidence over opinion
-Every finding needs a file, a line, a specific piece of code. "This feels wrong" is not a finding.
-
-### Actionable over vague
-"Refactor this" is useless. "Extract the validation logic from `handler.ts:42-67` into `validators/input.ts` because it's reused in `api.ts:31`" is actionable.
-
-### Simplicity bias
-When in doubt, recommend removing code rather than adding it. The codebase that doesn't exist has zero bugs.
-
-### Proportional depth
-A small utility doesn't need the same review depth as a core system module. Scale your effort with the risk.
+- **Evidence and a concrete fix**, every time: "extract the validation in `handler.ts:42-67`, which `api.ts:31` repeats", never "refactor this".
+- **Proportional depth:** a small utility does not get the review a core module gets.
+- **When in doubt, recommend removing code** rather than adding it.
