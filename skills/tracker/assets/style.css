@@ -164,26 +164,43 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .detail .question .lbl { color: var(--waiting-ink); }
 .detail .refs { font-size: var(--t-s); color: var(--muted); overflow-wrap: anywhere; }
 .status-line { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: var(--t-s); flex-wrap: wrap; }
-.thread { display: flex; flex-direction: column; gap: 8px; }
-.msg { max-width: 88%; padding: 8px 12px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--line);
-  overflow-wrap: anywhere; }
-.msg.owner { align-self: flex-end; background: var(--accent-soft); border-color: transparent; }
-.msg.pending { border-style: dashed; border-color: var(--accent); background: transparent; }
-.msg .who { display: block; font-size: var(--t-s); color: var(--muted); margin-bottom: 2px; }
-/* In an agent's entry: what it is (Found, Decided), and the question it ends with, set apart;
-   the one still waiting on the owner stands out, as the Needs you tag does. */
-.entry-label { display: inline-block; font-size: var(--t-s); font-weight: 600; color: var(--accent); margin-bottom: 2px; }
-.entry-label.decided { color: var(--ink); }
-.ask-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
-.ask-line:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-.ask-line .lbl { font-size: var(--t-s); font-weight: 600; color: var(--muted); margin-bottom: 2px; }
-.msg:has(.ask-line.open) { background: var(--waiting-soft); border-color: transparent; }
-.ask-line.open .lbl { color: var(--waiting-ink); }
-/* A line in the conversation that nobody wrote: the plan changed. */
-.msg.event-line { max-width: none; align-self: stretch; background: none; border: 0; padding: 0 12px; color: var(--muted); font-size: var(--t-s); }
-.msg.event-line .who { display: inline; margin: 0 8px 0 0; }
-.msg.event-line .event { display: inline; }
-.msg.event-line .was-text { font-size: var(--t-m, 1rem); }
+/* An item: the card (what the task is now) framed apart, then the
+   conversation under it, a timeline on a rail with a dot per event. Each
+   event's heading says what kind of thing it is (You, Agent found, Agent
+   asks, Started…); the owner's words and the question still waiting on them
+   stand out; a line marks where what the owner has not read begins. */
+.card { display: flex; flex-direction: column; gap: 16px; background: var(--paper); border: 1px solid var(--line);
+  border-radius: var(--radius-lg); padding: 12px 18px 16px; }
+.card-head { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.conversation { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 24px; position: relative; display: flex; flex-direction: column; gap: 16px; }
+.timeline::before { content: ""; position: absolute; left: 6px; top: 8px; bottom: 8px; width: 2px; border-radius: 1px; background: var(--line); }
+.ev { position: relative; overflow-wrap: anywhere; }
+.ev::before { content: ""; position: absolute; left: -23px; top: 5px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--muted); }
+.ev.owner::before { background: var(--accent); border-color: var(--accent); }
+.ev.agent::before { border-color: var(--accent); }
+.ev.asks::before { border-color: var(--waiting); }
+.ev.asks.open::before { background: var(--waiting); }
+.ev.mark::before { left: -21px; top: 6px; width: 8px; height: 8px; border: 0; background: var(--line); }
+.ev.moved.doing::before { background: var(--doing); }
+.ev.moved.done::before { background: var(--done); }
+.ev.moved.dropped::before { background: var(--dropped); }
+.ev-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: var(--t-s); margin-bottom: 2px; }
+.ev-what { font-weight: 600; color: var(--ink); }
+.ev-when { color: var(--muted); }
+.ev.owner > .md { background: var(--accent-soft); border-radius: var(--radius-lg); padding: 8px 12px; margin-top: 4px; }
+.ev.asks.open .ev-what { color: var(--waiting-ink); }
+.ev.asks.open > .md { background: var(--waiting-soft); border-radius: var(--radius-lg); padding: 8px 12px; margin-top: 4px; }
+.ev.mark { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: var(--t-s); }
+.ev.mark .ev-head { margin: 0; }
+.ev.mark .ev-what { font-weight: 500; color: var(--muted); }
+.ev.mark .btn.before { height: auto; font-size: var(--t-s); font-weight: 600; }
+.ev.mark .was-text { flex-basis: 100%; font-size: var(--t-m); }
+.ev.fresh .ev-what { color: var(--accent); }
+.ev.fresh::before { box-shadow: 0 0 0 3px var(--accent-soft); }
+.ev-divider { display: flex; align-items: center; gap: 10px; margin-left: -24px; font-size: var(--t-s); font-weight: 600; color: var(--accent); }
+.ev-divider::after { content: ""; flex: 1; height: 1px; background: var(--accent); opacity: .5; }
 .card-foot { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
 details.planned > summary { cursor: pointer; }
 details.planned > .md { color: var(--muted); margin-top: 4px; }
@@ -197,9 +214,8 @@ table.mini td:first-child, table.mini th:first-child { text-align: left; }
    unread row's indigo bar down a part's left edge, added words on indigo,
    removed words struck through. What did not change is grey, and folds to
    its first lines when longer, opening on a click. */
-.part.changed, .msg.fresh { position: relative; }
+.part.changed { position: relative; }
 .part.changed::before { content: ""; position: absolute; left: -14px; top: 1px; bottom: 1px; width: 3px; border-radius: 2px; background: var(--accent); }
-.msg.fresh { border-color: var(--accent); }
 .change-tag { margin-left: 8px; color: var(--accent); }
 .lbl .before { height: auto; margin-left: 8px; font-size: var(--t-s); font-weight: 600; }
 ins.now { text-decoration: none; background: var(--accent-soft); border-radius: 2px; box-shadow: 0 0 0 1px var(--accent-soft); }

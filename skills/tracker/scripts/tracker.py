@@ -46,7 +46,7 @@ CLOSED = ("done", "dropped")
 KINDS = ("task", "decision", "check")
 FOR = ("agent", "me")
 AUTHORS = ("owner", "agent")
-LABELS = ("found", "decided")   # what an agent entry may say it is
+LABELS = ("found", "decided", "did")   # what an agent entry may say it is
 MOVED = ("findings", "question", "decision")   # schema 4's card parts, now entries in the conversation
 MAX_TITLE = 60        # the project's name: "Compass Charts"
 MAX_SUMMARY = 240     # what the project is, in a sentence or two
@@ -127,7 +127,7 @@ def into_thread(it):
     thread = it.setdefault("thread", [])
     if not isinstance(thread, list):
         return
-    last_agent = max((n for n, m in enumerate(thread) if isinstance(m, dict) and m.get("by") != "owner"), default=-1)
+    last_agent = max((n for n, m in enumerate(thread) if isinstance(m, dict) and m.get("by") != "owner" and not is_mark(m)), default=-1)
     tail = len(thread) - last_agent - 1    # the owner's entries after the agent's last
     at = (it.get("updated") or it.get("created") or date.today().isoformat()) + "T00:00:00+00:00"
     late = max([at] + [m.get("at", "") for m in thread if isinstance(m, dict)])
@@ -157,7 +157,7 @@ def v4_view(it):
     view = {k: v for k, v in it.items() if k != "thread"}
     thread = []
     for m in it.get("thread") or []:
-        if not isinstance(m, dict) or is_plan_mark(m):
+        if not isinstance(m, dict) or is_mark(m):
             continue
         if m.get("from") in MOVED:
             view[m["from"]] = m.get("text") or m.get("ask") or ""
@@ -233,6 +233,8 @@ def problems(t):
             out.append(f"{where}: kind must be one of {', '.join(KINDS)}.")
         if it.get("for", "agent") not in FOR:
             out.append(f"{where}: 'for' must be agent or me.")
+        if not isinstance(it.get("notes", ""), str):
+            out.append(f"{where}: 'notes' is Markdown text, for the next agent.")
         for flag in ("fresh", "unread"):
             if not isinstance(it.get(flag, False), bool):
                 out.append(f"{where}: '{flag}' must be true or false.")
@@ -278,8 +280,8 @@ def entry_problem(m):
     """What is wrong with one thread entry, or ''."""
     if not (isinstance(m, dict) and m.get("by") in AUTHORS and m.get("at")):
         return "every thread entry needs 'by' (owner|agent) and 'at'."
-    if is_plan_mark(m):
-        return "" if m["by"] == "agent" else "a plan mark ('plan') is written by build, as the agent's."
+    if is_mark(m):
+        return "" if m["by"] == "agent" else "a mark ('plan', 'status', 'context_sha') is written by build, as the agent's."
     if not (str(m.get("text") or "").strip() or str(m.get("ask") or "").strip()):
         return "every thread entry needs 'text' (an agent's may have only 'ask')."
     if m["by"] == "owner" and ("label" in m or "ask" in m):
@@ -288,17 +290,29 @@ def entry_problem(m):
         return f"an entry's 'label' is one of {', '.join(LABELS)}."
     if "ask" in m and (not isinstance(m["ask"], str) or "\n" in m["ask"].strip()):
         return "an entry's 'ask' is the question, on one line."
+    if "session" in m and (m["by"] == "owner" or not isinstance(m["session"], str)):
+        return "'session' is the id of the agent's session that wrote the entry, on the agent's entries."
     return ""
 
 
+MARKS = ("plan", "status", "context_sha")   # what a mark records: one each
+
+
+def is_mark(m):
+    """An entry `build` adds when the card changes (`mark_card`), not something
+    anyone said: the plan as it became, the status it moved to, or a short hash
+    of the context (the context itself is on the card; only the event is kept)."""
+    return (isinstance(m, dict) and not m.get("text") and not m.get("ask")
+            and any(isinstance(m.get(k), str) for k in MARKS))
+
+
 def is_plan_mark(m):
-    """An entry `build` adds when an item's plan changes: the plan as it became."""
-    return isinstance(m, dict) and isinstance(m.get("plan"), str) and not m.get("text") and not m.get("ask")
+    return is_mark(m) and isinstance(m.get("plan"), str)
 
 
 def talk(it):
-    """The conversation without the plan marks: what the owner and the agent said."""
-    return [m for m in it.get("thread") or [] if isinstance(m, dict) and not is_plan_mark(m)]
+    """The conversation without the marks: what the owner and the agent said."""
+    return [m for m in it.get("thread") or [] if isinstance(m, dict) and not is_mark(m)]
 
 
 def ask(it):
@@ -314,17 +328,27 @@ def decided(it):
     return [m["text"] for m in talk(it) if m.get("label") == "decided" and m.get("text")]
 
 
-def mark_plans(t):
-    """Keep each plan's history: when an item's plan is not the one its last
-    plan mark holds, add a mark with the plan as it is now. The first is the
-    plan as first written; each one after it is drawn as "Plan changed"."""
+def context_sha(it):
+    return hashlib.sha1(str(it.get("context") or "").strip().encode()).hexdigest()[:10]
+
+
+def mark_card(t):
+    """Put every change to a card in its conversation, as it happens: when an
+    item's plan, status or context is not what its last mark of that kind
+    holds, add a mark with it as it is now. The first of each kind records
+    the card as it was and is drawn as nothing; each later one is an event
+    ("Plan changed", "Started", "Done", "Context changed"). The plan is kept
+    whole, for "Before"; the context only as a hash. While the owner may still
+    rewrite their own item (`fresh`), its context is theirs and not marked."""
     for it in t["items"]:
-        plan = str(it.get("plan") or "").strip()
-        if not plan:
-            continue
-        marks = [m for m in it.get("thread") or [] if is_plan_mark(m)]
-        if not marks or marks[-1]["plan"] != plan:
-            it.setdefault("thread", []).append({"by": "agent", "at": now_iso(), "plan": plan})
+        thread = it.get("thread") or []
+        last = lambda k: next((m[k] for m in reversed(thread) if is_mark(m) and isinstance(m.get(k), str)), None)
+        now = {"plan": str(it.get("plan") or "").strip(), "status": it["status"],
+               "context_sha": "" if it.get("fresh") or not str(it.get("context") or "").strip() else context_sha(it)}
+        for k in MARKS:
+            if now[k] and last(k) != now[k]:
+                thread.append({"by": "agent", "at": now_iso(), k: now[k]})
+                it["thread"] = thread
 
 
 # ---------------------------------------------------------------- render
@@ -447,9 +471,10 @@ def snapshot(it):
     """What an item's card shows, as the owner read it: kept when they open it,
     so the next time an agent has changed it the card can show what changed
     (`changes.js`, which keeps the same fields). The conversation is kept as
-    the number of agent entries: the ones after it are new."""
+    the number of agent entries and of marks: the ones after them are new."""
     shown = {k: it[k] for k in SHOWN if it.get(k) not in (None, "", [], {})}
     shown["thread"] = len(agent_entries(it))
+    shown["marks"] = sum(1 for m in it.get("thread") or [] if is_mark(m))
     return shown
 
 
@@ -731,7 +756,7 @@ def own_reply(t, iid, n, at):
     thread = it.get("thread") or []
     if not (isinstance(n, int) and 0 <= n < len(thread)) or thread[n].get("at") != at or thread[n].get("by") != "owner":
         raise Refused("That reply is not there any more; reload and try again.")
-    if not it.get("unread") or any(m.get("by") != "owner" for m in thread[n + 1:]):
+    if not it.get("unread") or any(m.get("by") != "owner" and not is_mark(m) for m in thread[n + 1:]):
         raise Refused("An agent has already read that reply. Send a new one instead.")
     return it, thread
 
@@ -750,7 +775,7 @@ def delete_reply(t, iid, n, at):
     so a question it had answered needs them again."""
     it, thread = own_reply(t, iid, n, at)
     del thread[n]
-    last_agent = max((k for k, m in enumerate(thread) if m.get("by") != "owner"), default=-1)
+    last_agent = max((k for k, m in enumerate(thread) if m.get("by") != "owner" and not is_mark(m)), default=-1)
     if not it.get("fresh") and not any(m.get("by") == "owner" for m in thread[last_agent + 1:]):
         it.pop("unread", None)
     touch(it)
@@ -796,7 +821,7 @@ def stamp(t):
 def finish(path, t):
     """Write a valid tracker and its page."""
     stamp(t)
-    mark_plans(t)
+    mark_card(t)
     t["schema"] = SCHEMA
     save(path, t)
     return write_page(path, t)
@@ -910,7 +935,7 @@ def survey(t, source):
         tags += ["blocked by " + ", ".join(i["blocked_by"])] if i.get("blocked_by") else []
         tags += ["plan doc " + i["doc"]] if i.get("doc") else []
         lines.append(f"[{i['id']}] {i['title']} · " + ", ".join(tags))
-        for field in ("context", "plan"):
+        for field in ("context", "plan", "notes"):
             if i.get(field):
                 lines.append(f"  {field}: " + clip(i[field], SURVEY_TEXT))
         said_ = talk(i)

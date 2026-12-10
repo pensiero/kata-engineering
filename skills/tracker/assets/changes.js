@@ -19,13 +19,17 @@
   const SHOWN = ["title", "kind", "status", "for", "context", "plan", "doc", "outcome", "refs", "table", "blocked_by"];
   const blank = (v) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
 
-  /* The conversation, as tracker.py reads it: a plan mark is an entry `build`
-     adds when the plan changes; the rest is what the owner and the agent said.
-     The question waiting on the owner is the agent's last word, when it asks. */
-  const isPlanMark = (m) => !!m && typeof m.plan === "string" && !m.text && !m.ask;
-  const talk = (it) => (it.thread || []).filter((m) => m && !isPlanMark(m));
+  /* The conversation, as tracker.py reads it: a mark is an entry `build` adds
+     when the card changes (its plan, status or context: tracker.py MARKS); the
+     rest is what the owner and the agent said. The question waiting on the
+     owner is the agent's last word, when it asks. */
+  const MARKS = ["plan", "status", "context_sha"];
+  const isMark = (m) => !!m && !m.text && !m.ask && MARKS.some((k) => typeof m[k] === "string");
+  const markOf = (m) => MARKS.find((k) => typeof m[k] === "string");
+  const talk = (it) => (it.thread || []).filter((m) => m && !isMark(m));
   const agentEntries = (it) => talk(it).filter((m) => m.by !== "owner");
-  window.isPlanMark = isPlanMark;
+  window.isMark = isMark;
+  window.isPlanMark = (m) => isMark(m) && typeof m.plan === "string";
   window.askOf = function (it) {
     const t = talk(it), last = t[t.length - 1];
     return last && last.by === "agent" && last.ask ? String(last.ask).trim() : "";
@@ -38,6 +42,7 @@
     const s = {};
     for (const k of SHOWN) if (!blank(it[k])) s[k] = it[k];
     s.thread = agentEntries(it).length;
+    s.marks = (it.thread || []).filter(isMark).length;
     return s;
   };
 
@@ -50,6 +55,8 @@
     const read = typeof was.thread === "number" ? was.thread : Infinity;
     const entries = agentEntries(it);
     const fresh = new Set(entries.slice(read));
+    // Marks the card got since (a snapshot from before marks were counted has none new).
+    if (typeof was.marks === "number") (it.thread || []).filter(isMark).slice(was.marks).forEach((m) => fresh.add(m));
     if (SHOWN.every(same) && !fresh.size) return null;
     return {
       was,
@@ -199,41 +206,79 @@
 
   // ------------------------------------------------------------ the conversation
 
-  const QUESTION = { decision: "Decide on this", check: "Check this" };   // else "Answer this"
-  const LABEL = { found: "Found", decided: "Decided" };
+  /* The conversation is a timeline: every event says one thing, and its
+     heading says what kind of thing that is (You, Agent found, Agent asks,
+     Agent did, Started, Plan changed…), so it is known before it is read. An
+     agent's entry that ends with a question is two events: what it says, then
+     what it asks. A mark is a one-line event; the first of each kind records
+     the card as it was and draws nothing. */
+  const SAYS = { found: "Agent found", decided: "Agent decided", did: "Agent did" };
+  const ASKS = { decision: "Agent asks you to decide", check: "Agent asks you to check" };   // else "Agent asks"
+  const MOVED_TO = { doing: "Started", done: "Done", dropped: "Not doing", draft: "Back to draft" };
 
   /* The question waiting on the owner is labelled by the item's kind; one already answered is "Asked". */
+  const QUESTION = { decision: "Decide on this", check: "Check this" };   // else "Answer this"
   window.questionLabel = (it, open) => open ? QUESTION[it.kind] || "Answer this" : "Asked";
 
-  /* What one entry says, for a page to put in its own bubble: its label (Found,
-     Decided), its text, and the question it ends with, set apart; the question
-     still waiting on the owner stands out. A plan mark is a line saying the
-     plan changed, with the plan before it on demand; the first mark (the plan
-     as first written) draws nothing: the plan is on the card. */
-  window.entryBody = function (it, m) {
+  function beforeButton(text) {
+    const before = el("button", "btn link before", "Before");
+    before.type = "button";
+    const old = window.markdown(text, "text"); old.classList.add("was-text"); old.hidden = true;
+    before.addEventListener("click", () => { old.hidden = !old.hidden; before.textContent = old.hidden ? "Before" : "Hide before"; });
+    return [before, old];
+  }
+
+  /* The events one entry of `it` makes: [{ head, cls, body }], none for a first mark. */
+  window.eventsOf = function (it, m) {
     const thread = it.thread || [];
-    if (isPlanMark(m)) {
-      const marks = thread.filter(isPlanMark), at = marks.indexOf(m);
-      if (at < 1) return null;
-      const line = el("div", "event");
-      line.append(el("span", "", "Plan changed"));
-      const before = el("button", "btn link before", "Before");
-      before.type = "button";
-      const old = window.markdown(marks[at - 1].plan, "text"); old.classList.add("was-text"); old.hidden = true;
-      before.addEventListener("click", () => { old.hidden = !old.hidden; before.textContent = old.hidden ? "Before" : "Hide before"; });
-      line.append(before, old);
-      return line;
+    if (isMark(m)) {
+      const k = markOf(m), same = thread.filter((x) => isMark(x) && markOf(x) === k), at = same.indexOf(m);
+      if (at < 1) return [];
+      if (k === "plan") return [{ head: "Plan changed", cls: "mark", body: beforeButton(same[at - 1].plan) }];
+      if (k === "context_sha") return [{ head: "Context changed", cls: "mark" }];
+      const was = same[at - 1].status, now = m.status;
+      const head = now === "todo" ? (was === "done" || was === "dropped" ? "Reopened" : was === "draft" ? "Promoted to to-do" : "Back to to-do") : MOVED_TO[now] || now;
+      return [{ head, cls: "mark moved " + now }];
     }
-    const out = document.createDocumentFragment();
-    if (m.label && LABEL[m.label]) out.append(el("span", "entry-label " + m.label, LABEL[m.label]));
-    if (m.text) out.append(window.markdown(m.text, "text"));
+    if (m.by === "owner") return [{ head: "You", cls: "owner", body: m.text ? [window.markdown(m.text, "text")] : [] }];
+    const out = [];
+    if (m.text) out.push({ head: SAYS[m.label] || "Agent", cls: "agent" + (m.label ? " said-" + m.label : ""), body: [window.markdown(m.text, "text")] });
     if (m.ask) {
       const t = talk(it), open = t[t.length - 1] === m && window.needsYou(it);
-      const q = el("div", "ask-line" + (open ? " open" : ""));
-      q.append(el("div", "lbl", window.questionLabel(it, open)), window.markdown(m.ask, "text"));
-      out.append(q);
+      out.push({ head: open ? ASKS[it.kind] || "Agent asks" : "Agent asked", cls: "asks" + (open ? " open" : ""), body: [window.markdown(m.ask, "text")] });
     }
     return out;
+  };
+
+  /* One event: a dot on the rail, its heading and when, then what it says. */
+  window.eventNode = function (ev, at, fresh) {
+    const li = el("li", "ev " + ev.cls + (fresh ? " fresh" : ""));
+    const head = el("div", "ev-head");
+    head.append(el("span", "ev-what", ev.head), el("span", "ev-when", at));
+    if (fresh) head.append(el("span", "change-tag", "New"));
+    li.append(head, ...(ev.body || []));
+    return li;
+  };
+
+  /* The whole conversation of `it`, drawn against the card's changes `ch`:
+     a line "New since you last read" before the first event the owner has not
+     seen. `opts.when` formats a time; `opts.replace(m, n)` may draw an entry
+     another way (a reply being rewritten); `opts.decorate(m, n, li)` adds to
+     an entry's first event (tools on a reply). */
+  window.timeline = function (it, ch, opts) {
+    const list = el("ol", "timeline");
+    let divided = false;
+    (it.thread || []).forEach((m, n) => {
+      if (!m) return;
+      const fresh = !!ch && ch.fresh(m);
+      const swap = opts.replace && opts.replace(m, n);
+      const nodes = swap ? [swap] : window.eventsOf(it, m).map((ev) => window.eventNode(ev, opts.when(m.at), fresh));
+      if (!nodes.length) return;
+      if (fresh && !divided) { divided = true; list.append(el("li", "ev-divider", "New since you last read")); }
+      if (opts.decorate) opts.decorate(m, n, nodes[0]);
+      list.append(...nodes);
+    });
+    return list.children.length ? list : null;
   };
 
   /* "Was To do", beside the status, when it moved. */

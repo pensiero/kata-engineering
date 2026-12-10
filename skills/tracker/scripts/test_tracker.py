@@ -102,7 +102,7 @@ class Mark(unittest.TestCase):
         self.assertNotIn(tracker.mark(it), (before, after))
         it["plan"] = "Paint it blue."
         planned = tracker.mark(it)
-        tracker.mark_plans({"items": [it]})
+        tracker.mark_card({"items": [it]})
         self.assertEqual(tracker.mark(it), planned, "a plan mark is not news of its own: the plan on the card is")
 
     def test_an_item_no_agent_has_touched_has_nothing_to_read(self):
@@ -687,7 +687,7 @@ class Page(unittest.TestCase):
             copied = Path(d) / "copied.txt"
             copied.write_text("Replies to Demo:\n\n[T1] Yes.\n")
             self.assertEqual(tracker.main(["reply", path, "--from", str(copied)]), 0)
-            self.assertEqual(tracker.load(path)["items"][0]["thread"][-1]["text"], "Yes.")
+            self.assertEqual(tracker.talk(tracker.load(path)["items"][0])[-1]["text"], "Yes.")
             self.assertIn("Yes.", (Path(d) / "TRACKER.html").read_text())
 
 
@@ -767,7 +767,7 @@ class Conversation(unittest.TestCase):
         it = self.old_item(findings="Two ways.", question="A or B?", plan="Try A.")
         before = tracker.mark(dict(it), tracker.SHOWN_V4)
         t = tracker.up_to_date({"items": [it]})
-        tracker.mark_plans(t)
+        tracker.mark_card(t)
         self.assertEqual(tracker.mark_v4(it), before)
         self.assertNotEqual(tracker.mark(it), before)
         page = tracker.build_page(dict(sample(), items=[it]), "TRACKER.json")
@@ -780,13 +780,73 @@ class Conversation(unittest.TestCase):
         t = sample()
         it = t["items"][0]
         it["plan"] = "First."
-        tracker.mark_plans(t)
-        tracker.mark_plans(t)
+        tracker.mark_card(t)
+        tracker.mark_card(t)
         it["plan"] = "Second."
-        tracker.mark_plans(t)
-        self.assertEqual([m["plan"] for m in it["thread"]], ["First.", "Second."])
+        tracker.mark_card(t)
+        self.assertEqual([m["plan"] for m in it["thread"] if "plan" in m], ["First.", "Second."])
         self.assertEqual(tracker.talk(it), [])
         self.assertEqual(tracker.problems(t), [])
+
+    def test_build_puts_every_status_move_and_context_rewrite_in_the_conversation(self):
+        t = sample()
+        it = t["items"][0]
+        it.pop("thread", None)
+        it["context"] = "Said once."
+        tracker.mark_card(t)
+        tracker.mark_card(t)
+        first = [m for m in it["thread"] if "status" in m or "context_sha" in m]
+        self.assertEqual([m.get("status") for m in first if "status" in m], [it["status"]], "the first mark records the card, once")
+        it["status"] = "doing"
+        tracker.mark_card(t)
+        it["status"], it["outcome"] = "done", "Did it."
+        it["context"] = "Said better."
+        tracker.mark_card(t)
+        self.assertEqual([m["status"] for m in it["thread"] if "status" in m], [first[0]["status"], "doing", "done"])
+        self.assertEqual(sum(1 for m in it["thread"] if "context_sha" in m), 2)
+        self.assertEqual(tracker.talk(it), [])
+        self.assertEqual(tracker.problems(t), [])
+        before = tracker.mark(it)
+        tracker.mark_card(t)
+        self.assertEqual(tracker.mark(it), before, "marks are not news of their own: the card is")
+        self.assertEqual(tracker.snapshot(it)["marks"], sum(1 for m in it["thread"] if tracker.is_mark(m)))
+
+    def test_the_owners_own_words_are_not_marked_while_they_may_rewrite_them(self):
+        t = sample()
+        new = tracker.add(t, "Mine\n\nThe first words.")
+        tracker.mark_card(t)
+        tracker.edit(t, new["id"], "Mine\n\nBetter words.")
+        tracker.mark_card(t)
+        self.assertFalse(any("context_sha" in m for m in new["thread"]))
+        new.pop("fresh")
+        tracker.mark_card(t)
+        self.assertEqual(sum(1 for m in new["thread"] if "context_sha" in m), 1)
+
+    def test_a_reply_that_reopened_an_item_can_still_be_rewritten(self):
+        t = sample()
+        it = t["items"][2]
+        tracker.mark_card(t)
+        tracker.reply(t, "T3", "Worth it after all.")
+        tracker.mark_card(t)
+        self.assertEqual(it["thread"][-1].get("status"), "todo", "the reopening is marked after the reply")
+        n = next(k for k, m in enumerate(it["thread"]) if m["by"] == "owner")
+        tracker.edit_reply(t, "T3", n, it["thread"][n]["at"], "Worth it.")
+        self.assertEqual(it["thread"][n]["text"], "Worth it.")
+
+    def test_notes_and_sessions_are_for_agents(self):
+        t = sample()
+        it = t["items"][0]
+        before = tracker.mark(it)
+        it["notes"] = "Tried X: fails on Y. Next: Z."
+        self.assertEqual(tracker.mark(it), before, "notes are for agents: never news for the owner")
+        self.assertNotIn("notes", tracker.snapshot(it))
+        it["thread"] = [{"by": "agent", "at": "x", "label": "did", "text": "Did a step.", "session": "abc"}]
+        self.assertEqual(tracker.problems(t), [])
+        it["notes"] = ["not text"]
+        self.assertIn("'notes' is Markdown", " ".join(tracker.problems(t)))
+        it["notes"] = ""
+        it["thread"] = [{"by": "owner", "at": "x", "text": "Hi", "session": "abc"}]
+        self.assertIn("'session'", " ".join(tracker.problems(t)))
 
     def test_entries_are_checked(self):
         t = sample()

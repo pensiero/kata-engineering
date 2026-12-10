@@ -70,6 +70,7 @@ The card is what the task is now; its parts are rewritten in place to stay true.
 | `outcome` | when closed | What was done and where, or why not. On an open item, progress on a long-running one. |
 | `refs` | | Where the outcome lives: commits, files, PRs. Plain text. |
 | `table` | | A small table, first row the header. |
+| `notes` | | For the next agent only, shown on no page and never news for the owner: where unfinished work stands, what was tried and dropped and why, where to look, the sessions whose transcripts hold more. Terse Markdown, rewritten in place. |
 | `blocked_by` | | Items that must close first: an id here, or `<project>/<id>`. |
 | `created`, `updated`, `closed` | | ISO dates; `build` writes `closed`, the archive's order. |
 
@@ -80,10 +81,12 @@ The card is what the task is now; its parts are rewritten in place to stay true.
 ```json
 [
   { "by": "owner", "at": "2026-10-05T09:00:00Z", "text": "Is the yearly rate wrong for short holdings?" },
-  { "by": "agent", "at": "2026-10-05T15:04:42Z", "label": "found", "text": "Yes: a 3-day round trip of 2% reads as 280% a year…", "ask": "Cap the rate for holdings under a month, or hide it? I'd hide it." },
+  { "by": "agent", "at": "2026-10-05T15:04:42Z", "session": "76e0…", "label": "found", "text": "Yes: a 3-day round trip of 2% reads as 280% a year…", "ask": "Cap the rate for holdings under a month, or hide it? I'd hide it." },
   { "by": "owner", "at": "2026-10-05T18:10:03Z", "text": "Hide it." },
-  { "by": "agent", "at": "2026-10-05T18:30:00Z", "text": "Hidden under 30 days." },
-  { "by": "agent", "at": "2026-10-05T18:30:05Z", "plan": "Hide the yearly rate for holdings under 30 days." }
+  { "by": "agent", "at": "2026-10-05T18:12:00Z", "status": "doing" },
+  { "by": "agent", "at": "2026-10-05T18:30:00Z", "session": "76e0…", "label": "did", "text": "Hidden under 30 days: `a1b2c3d`." },
+  { "by": "agent", "at": "2026-10-05T18:30:05Z", "plan": "Hide the yearly rate for holdings under 30 days." },
+  { "by": "agent", "at": "2026-10-05T18:30:05Z", "status": "done" }
 ]
 ```
 
@@ -91,11 +94,15 @@ The card is what the task is now; its parts are rewritten in place to stay true.
 |---|---|
 | `by`, `at` | `owner` or `agent`; a full ISO timestamp. |
 | `text` | What was said, in Markdown. The owner's entries are added by `tracker.py reply` or the hub. A secret in an owner's reply is replaced by `[redacted: where it went]`, with `"redacted": true`, and the secret goes where the project keeps secrets. |
-| `label` | On an agent's entry: `found` (what it found out, with the evidence) or `decided` (what was settled, when the owner's words alone do not say it). |
+| `label` | On an agent's entry: `found` (what it found out, with the evidence), `did` (a step that landed, with its commit) or `decided` (what was settled, when the owner's words alone do not say it). |
+| `session` | On an agent's entry: the id of the session that wrote it (`$CLAUDE_CODE_SESSION_ID`), whose transcript a later agent may read. Shown nowhere. Transcripts stay on the machine that ran them, for 30 days. |
 | `ask` | On an agent's entry: the question for the owner, one line, its reasons in the entry or the plan. While it is the last thing said, the item **needs the owner**; their reply answers it. |
-| `plan` | A plan mark, added by `build` whenever the item's `plan` changes: the plan as it became. The first is the plan as first written; each later one is shown as "Plan changed". Never written by hand. |
+| `plan`, `status`, `context_sha` | A mark, added by `build` whenever the item's plan, status or context changes: the plan as it became, the status it moved to, or a short hash of the context (the context is on the card). The first of each kind records the card as it was and is drawn as nothing; each later one is an event: "Plan changed" (with what it said before), "Started", "Done", "Not doing", "Reopened", "Back to to-do", "Back to draft", "Promoted to to-do", "Context changed". The owner's own item is not marked for its context while it is `fresh`. Never written by hand. |
 
-Every reply the agent reads gets an agent entry after it, saying what came of
+The pages draw the conversation as a timeline, each event headed by what it
+is: *You*, *Agent found*, *Agent did*, *Agent decided*, *Agent* for an entry
+with no label, then *Agent asks* for its question as an event of its own, and
+the marks. Every reply the agent reads gets an agent entry after it, saying what came of
 it. Nothing is said twice: an entry never restates the card, and a "yes" to a
 question is the decision.
 
@@ -156,8 +163,11 @@ marked word by word, new entries marked. The owner's own replies and actions
 never make anything unread.
 
 `mark` in `tracker.py` is the measure: a short token over what the card shows
-and the agent's entries (`SHOWN`, kept the same in `assets/changes.js`), empty
-on an item still `fresh`. What the owner has read is not in the file: the hub
+and the agent's entries (`SHOWN`, kept the same in `assets/changes.js`; marks and `notes` left out), empty
+on an item still `fresh`. A snapshot of what the card showed (`snapshot`)
+counts the agent's entries and the marks read: the events after them are new,
+and an item read before opens at the line "New since you last read". What the
+owner has read is not in the file: the hub
 keeps it in `~/.kata/seen.json`, a page in its browser.
 
 ## Size

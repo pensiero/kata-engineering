@@ -17,10 +17,17 @@ Each item is a **card** and a **conversation**:
   `plan` (what will be done), and once closed `outcome` (what was done). Rewrite
   these in place so they stay true; never append "Update:" lines to them.
 - The conversation (`thread`) is everything that happened, in order, never
-  rewritten: the owner's replies and your entries. Your entry may be labelled
-  `found` (what you found out, with the evidence, as long as it needs) or
-  `decided` (what was settled), and may end with `ask`: the one-line question
-  for the owner. The item *Needs you* while your question is the last word.
+  rewritten: the owner's replies and your entries, shown as a timeline. Your
+  entry may be labelled `found` (what you found out, with the evidence, as
+  long as it needs), `did` (a step that landed, with its commit) or `decided`
+  (what was settled), and may end with `ask`: the one-line question for the
+  owner. The item *Needs you* while your question is the last word. Give each
+  entry `"session"`: your `$CLAUDE_CODE_SESSION_ID`. `build` adds the card's
+  own events (Started, Done, Plan changed, Context changed).
+- The notes (`notes`) are for the next agent, and no page shows them: where
+  unfinished work stands, what was tried and dropped and why, where to look,
+  the sessions whose transcripts hold more. Terse, for an agent to read, not
+  the owner; rewritten in place. Read them before working an item.
 
 Not for: why a decision was made (`DECISIONS.md`), what the system is
 (`ARCHITECTURE.md`), design write-ups. An item links to those. A plan too big
@@ -35,7 +42,9 @@ Never edit a built page or the template for one project.
 ## Rules
 
 1. **Edit `TRACKER.json`, then run `tracker.py build <file>`.** It checks the
-   file, keeps the plan's history, dates what closed and rebuilds the page.
+   file, puts each change to a card's plan, status or context in its
+   conversation, dates what closed and rebuilds the page. Build when you start
+   an item too, so its start is dated.
 2. **The owner writes intents; you write the record.** They add items and
    drafts, reorder, reply, archive and reopen; everything else is yours. Never
    work a `draft` or a `for: me` item: those wait for the owner.
@@ -44,7 +53,8 @@ Never edit a built page or the template for one project.
    gets an entry ending in `ask`, with your recommendation, so they can answer
    "yes". Text anywhere else reaches nobody.
 4. **Say each thing once.** The card never restates the conversation, an entry
-   never restates the card, and an outcome is not the plan again. A "yes" to
+   never restates the card, and an outcome is not the plan again: the `did`
+   entries are the steps, the outcome their summary. A "yes" to
    your question is the decision: nothing more to write.
 5. **Write for the owner**: their words for titles and context, evidence and
    numbers, Markdown in every text (a list for a list, `code` for a file).
@@ -96,9 +106,12 @@ reply goes against the project's own rules, say so in chat.
 
 ## Work an item
 
-- **Start:** `doing`, clear `fresh` and `unread`. `doing` means the work has
-  started and is not finished, however long it runs; discussing or designing
-  leaves it `todo`. **Finish:** `done`, `outcome`, `refs`.
+- **Start:** `doing`, clear `fresh` and `unread`, `build`. `doing` means the
+  work has started and is not finished, however long it runs; discussing or
+  designing leaves it `todo`. **Each step that lands:** a `did` entry, in a
+  line, with its commit. **Finish:** `done`, `outcome`, `refs`.
+- **Before you stop** with an item open, or after a dead end: `notes`, so the
+  next agent starts where you are, not from scratch.
 - **An item the owner wrote** (`fresh`, or `new-<n>`) is one of three things,
   by their words. *Do it* ("Add…", "Fix…"): build it, ask only at a fork their
   words leave open. *Find out* (a question, "why does…"): the answer is the

@@ -19,7 +19,7 @@ details.item > summary::-webkit-details-marker { display: none; }
 details.item[open] { background: var(--paper); border-radius: var(--radius); }
 details.item[open] > summary:hover { background: transparent; }
 details.item .detail { padding: 4px 12px 16px 33px; }
-details.item .detail textarea { background: var(--surface); }
+details.item .detail textarea, details.item .card { background: var(--surface); }
 .newbox { margin-top: 32px; }
 .newbox p { color: var(--muted); font-size: var(--t-s); margin: 4px 0 8px; }
 .outbox { position: sticky; bottom: 16px; margin-top: 28px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
@@ -62,7 +62,7 @@ const UNREAD = "unread";   // the other filter: what an agent changed since the 
 const FILTERS = [[NEEDS, "Needs you"], [UNREAD, "Unread"]];
 const STAGES = [["draft", "Draft"], ["todo", "To do"], ["doing", "In progress"], ["archive", "Archive"]];
 const closed = (it) => it.status === "done" || it.status === "dropped";
-// needsYou, askOf, entryBody: changes.js, shared with the hub.
+// needsYou, askOf, timeline: changes.js, shared with the hub.
 const stageOf = (it) => closed(it) ? "archive" : it.status;
 const inTab = (it, k) => k === NEEDS ? needsYou(it) : k === UNREAD ? unseen(it) : stageOf(it) === k;
 /* An item read while Unread is open stays listed there, no longer bold,
@@ -286,35 +286,28 @@ function showItem(id) {
 }
 
 /* A card: what the task is now (what is wanted, the plan, or once closed what
-   was done), then the conversation, where what was found, what was decided and
-   the question are, then the reply box. Drawn against what it showed when the
+   was done), framed, then the conversation, the timeline of what happened,
+   then the reply box. Drawn against what it showed when the
    owner last opened it, when an agent changed it since. */
 function detail(it) {
   const ch = changesOf(it);
   const part = (label, text, key, cls, was) => cardPart(label, text, key, ch, cls, was);
-  const fresh = (m) => !!ch && ch.fresh(m);
-  const thread = (it.thread || []).map((m) => {
-    const body = entryBody(it, m);
-    if (!body) return null;
-    if (isPlanMark(m)) return el("div", { class: "msg event-line" }, el("span", { class: "who" }, when(m.at)), body);
-    return el("div", { class: "msg " + m.by + (fresh(m) ? " fresh" : "") },
-      el("span", { class: "who" }, (m.by === "owner" ? "You" : "Agent") + ", " + when(m.at), fresh(m) ? el("span", { class: "change-tag" }, "New") : null),
-      body);
-  }).filter(Boolean);
+  const thread = timeline(it, ch, { when });
   const table = it.table && it.table.length ? cardMark(el("div", { class: "tw part" }, el("table", { class: "mini" },
     el("tr", {}, ...it.table[0].map((c) => el("th", {}, String(c)))),
     ...it.table.slice(1).map((r) => el("tr", {}, ...r.map((c) => el("td", {}, String(c))))))), "table", ch) : null;
   const moved = statusWas(ch, STATUS);
   return el("div", { class: "detail" },
     moved ? el("div", { class: "status-line" }, el("span", { class: "dot " + it.status }), STATUS[it.status], moved) : null,
+    el("div", { class: "card" }, el("div", { class: "card-head" }, "The task"),
     part("Context", contextOf(it), "context", "", ch && contextOf({ title: ch.was.title, context: ch.was.context })),
     docLink(it, ch), table,
     closed(it) ? part(it.status === "dropped" ? "Why not" : "What was done", it.outcome, "outcome") : part("Plan", it.plan, "plan"),
     !closed(it) ? part("Progress", it.outcome, "outcome") : null,
     closed(it) && it.plan ? planFolded(it.plan) : null,
     (it.refs || []).length ? cardMark(el("p", { class: "refs part" }, it.refs.join(", ")), "refs", ch) : null,
-    (it.blocked_by || []).length ? part("Waits for", it.blocked_by.join(", "), "blocked_by") : null,
-    thread.length ? el("div", { class: "thread" }, thread) : null,
+    (it.blocked_by || []).length ? part("Waits for", it.blocked_by.join(", "), "blocked_by") : null),
+    thread ? el("div", { class: "conversation" }, el("div", { class: "card-head" }, "Conversation"), thread) : null,
     it.for === "me" && it.fresh ? null : replyBox(it),
     cardFoot(it));
 }
