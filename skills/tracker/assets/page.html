@@ -236,7 +236,15 @@ function replyBox(it) {
       saveDrafts(); renderOutbox();
     } });
   ta.value = (drafts[it.id] || {}).text || "";
-  return ta;
+  if (!needsYou(it) || it.for === "me") return ta;
+  // An agent's question comes with its recommendation: Approve puts yes to it in the reply, to copy with the rest.
+  const approve = el("button", { type: "button", class: "btn", title: "Replies “Yes, as you recommend”, with anything you wrote under it",
+    onclick: () => {
+      const yes = "Yes, as you recommend.";
+      if (!ta.value.startsWith(yes)) ta.value = ta.value.trim() ? yes + "\n\n" + ta.value : yes;
+      ta.dispatchEvent(new Event("input"));
+    } }, "Approve");
+  return el("div", { class: "reply-box" }, ta, el("div", { class: "actions" }, approve));
 }
 
 /* The link from a card to its plan document, titled by the document's own heading. */
