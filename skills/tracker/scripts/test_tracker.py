@@ -633,6 +633,16 @@ class Page(unittest.TestCase):
         self.assertIn("window.markdown", page)  # its text is drawn as Markdown, with no file beside it
         self.assertNotIn("__TRACKER_", page)
 
+    def test_the_page_knows_how_far_up_the_projects_root_is_for_an_html_plans_links(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / ".git").mkdir()
+            self.assertEqual(tracker.page_root(Path(d) / "TRACKER.json"), "")
+            (Path(d) / "sub").mkdir()
+            self.assertEqual(tracker.page_root(Path(d) / "sub/TRACKER.json"), "../")
+            data = lambda page: json.loads(page.split('id="tracker-data">', 1)[1].split("</script>", 1)[0])
+            self.assertNotIn("root", data(tracker.build_page(sample(), "TRACKER.json")))
+            self.assertEqual(data(tracker.build_page(sample(), "sub/TRACKER.json", root="../"))["root"], "../")
+
     def test_cli_round_trip(self):
         with tempfile.TemporaryDirectory() as d:
             path = str(Path(d) / "TRACKER.json")

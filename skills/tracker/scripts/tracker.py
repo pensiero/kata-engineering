@@ -322,12 +322,17 @@ def snapshot(it):
     return shown
 
 
-def build_page(t, source, docs=None):
+def build_page(t, source, docs=None, root=""):
     """The page for tracker `t`: the template with the tracker, its plan
-    documents and each item's `mark` embedded. Deterministic, so rebuilding an
-    unchanged tracker leaves git clean."""
+    documents and each item's `mark` embedded. `root` is the project's root
+    seen from the page's folder ("" beside it, "../" one folder down), where an
+    HTML plan's own links are resolved from and where it is opened outside the
+    page. Deterministic, so rebuilding an unchanged tracker leaves git clean."""
     marks = {i["id"]: mark(i) for i in t["items"]}
-    data = json.dumps({"source": source, "tracker": t, "docs": docs or {}, "marks": marks}, ensure_ascii=False, indent=1)
+    data = {"source": source, "tracker": t, "docs": docs or {}, "marks": marks}
+    if root:
+        data["root"] = root
+    data = json.dumps(data, ensure_ascii=False, indent=1)
     data = data.replace("<", "\\u003c")     # "<" only occurs inside strings; keeps </script> out
     return (TEMPLATE.read_text(encoding="utf-8")
             .replace("/*__TRACKER_STYLE__*/", STYLE.read_text(encoding="utf-8"))
@@ -344,9 +349,19 @@ def repo_relative(path):
     return p.relative_to(project_root(p)).as_posix()
 
 
+def page_root(path):
+    """The project's root seen from the page's folder: "" or "../", never absolute."""
+    rel = os.path.relpath(project_root(path), page_path(path).resolve().parent)
+    return "" if rel == "." else Path(rel).as_posix() + "/"
+
+
+def page_for(path, t):
+    return build_page(t, repo_relative(path), read_docs(t, path), page_root(path))
+
+
 def write_page(path, t):
     out = page_path(path)
-    out.write_text(build_page(t, repo_relative(path), read_docs(t, path)), encoding="utf-8")
+    out.write_text(page_for(path, t), encoding="utf-8")
     return out
 
 
@@ -356,7 +371,7 @@ def refresh_page(path, t):
     Returns the page's path when it was rewritten."""
     out = page_path(path)
     try:
-        if out.read_text(encoding="utf-8") == build_page(t, repo_relative(path), read_docs(t, path)):
+        if out.read_text(encoding="utf-8") == page_for(path, t):
             return None
     except OSError:
         pass

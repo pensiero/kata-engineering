@@ -191,16 +191,31 @@
     } finally { leveled = false; }
   };
 
-  /* A plan document, Markdown or HTML by its path: { title, html, draw() }.
+  /* A plan document, Markdown or HTML by its path: { title, html, href, draw() }.
+     `root` is where the project's files are reached from this page ("" when
+     the page sits at the project's root, the hub's own route in the hub), and
+     `href` the document's own address there, to open it in a tab of its own.
      Markdown is drawn as a document. An HTML file is the page itself, in a
      frame sandboxed without an origin of its own: its scripts run, but it
      cannot reach the page around it, the hub, or anything the browser keeps
-     for them. The frame takes the height of its page, which it reports, so
-     the reading view scrolls as one; the last height is kept per document so
-     a redraw does not jump. */
+     for them. Its links to files beside it (the app's stylesheets, an image)
+     are read from its own folder, as when it is opened from disk, and a link
+     to a place in it scrolls there. The frame takes the height of its page,
+     which it reports, so the reading view scrolls as one; the last height is
+     kept per document so a redraw does not jump. */
   const heights = {};
   const REPORT = "<script>(function(){var s=function(){parent.postMessage({kataDocHeight:Math.ceil(document.documentElement.getBoundingClientRect().height)},'*')};"
-    + "addEventListener('load',s);new ResizeObserver(s).observe(document.documentElement);s()})()<\/script>";
+    + "addEventListener('load',s);new ResizeObserver(s).observe(document.documentElement);s();"
+    + "document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[href^=\"#\"]');if(!a)return;"
+    + "var t=document.getElementById(decodeURIComponent(a.getAttribute('href').slice(1)));if(t){e.preventDefault();t.scrollIntoView({block:'start'})}})})()<\/script>";
+  const attr = (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  /* The document with a <base> at the head of it: first in <head>, else after the doctype. */
+  const based = (src, href) => {
+    const tag = `<base href="${attr(href)}">`;
+    if (/<head(\s[^>]*)?>/i.test(src)) return src.replace(/<head(\s[^>]*)?>/i, (m) => m + tag);
+    if (/^\s*<!doctype[^>]*>/i.test(src)) return src.replace(/^\s*<!doctype[^>]*>/i, (m) => m + tag);
+    return tag + src;
+  };
   window.addEventListener("message", (e) => {
     const h = e.data && e.data.kataDocHeight;
     if (typeof h !== "number") return;
@@ -209,22 +224,24 @@
       f.style.height = heights[f.dataset.doc] + 2 + "px";   // and its border
     }
   });
-  window.planDoc = function (text, path) {
+  window.planDoc = function (text, path, root) {
     const src = String(text == null ? "" : text);
+    const href = (root || "") + String(path || "").split("/").map(encodeURIComponent).join("/");
     if (/\.html$/i.test(path || "")) {
       const d = new DOMParser().parseFromString(src, "text/html");   // parsed, never run, for its title
       const head = d.querySelector("title") || d.querySelector("h1");
       const title = head ? head.textContent.replace(/\s+/g, " ").trim() : "";
-      return { title, html: true, draw: () => {
+      return { title, html: true, href, draw: () => {
         const f = el("iframe", { class: "docframe", sandbox: "allow-scripts allow-popups allow-popups-to-escape-sandbox",
           referrerpolicy: "no-referrer", title: title || path, "data-doc": path });
         f.style.height = (heights[path] || 600) + 2 + "px";
-        f.srcdoc = src + REPORT;
+        // A <base> resolved against this page's own address: the frame has none of its own.
+        f.srcdoc = based(src, new URL(href.replace(/[^/]*$/, ""), document.baseURI).href) + REPORT;
         return f;
       } };
     }
     const m = window.markdownTitle(src);
-    return { title: m.title, html: false, draw: () => window.markdown(m.body, "doc") };
+    return { title: m.title, html: false, href, draw: () => window.markdown(m.body, "doc") };
   };
 
   /* A plan document's title, its first "# " heading if it opens with one,

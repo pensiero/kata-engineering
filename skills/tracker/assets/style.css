@@ -234,6 +234,9 @@ del.was { color: var(--muted); text-decoration: line-through; }
   color: var(--accent); font: inherit; font-size: var(--t-s); }
 .reading .back:hover { text-decoration: underline; text-underline-offset: 3px; }
 .reading .src { color: var(--muted); font-size: var(--t-s); margin: 4px 0 24px; overflow-wrap: anywhere; }
+/* An HTML plan, on its own in a tab: the whole window wide, its links read from disk. */
+.reading .src .open-out { margin-left: 14px; color: var(--accent); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.reading .src .open-out:hover { text-decoration: underline; text-underline-offset: 3px; }
 .reading .covers { margin-top: 32px; }
 .reading .covers .lbl, .reading .ask .lbl { font-size: var(--t-s); font-weight: 600; color: var(--muted); margin-bottom: 4px; }
 .reading .ask { margin-top: 24px; }

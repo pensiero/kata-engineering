@@ -115,10 +115,18 @@ each document in the page, so the page still opens from disk alone; the hub
 reads them from the project.
 
 When a plan has to be seen rather than read (a layout, a chart, a mock-up), it
-is an HTML file instead, `plans/<name>.html`, self-contained: nothing loaded
-from the network, its title in `<title>`. The page and the hub draw it as the
-page itself, in a frame sandboxed without an origin of its own, so its scripts
-run but cannot reach the page around it.
+is an HTML file instead, `plans/<name>.html`: nothing loaded from the network,
+its title in `<title>`. It may link files of the project by relative path (the
+app's own stylesheets, fonts and images), as it would when opened from disk.
+The page and the hub draw it as the page itself, in a frame sandboxed without
+an origin of its own, so its scripts run but cannot reach the page around it,
+and read what it links from its own folder (the hub through its `/raw` route,
+which serves only those kinds of file, from inside the project). Its reading
+view also opens it in a tab of its own, the whole window wide.
+
+Markdown stays the default: it reads in a diff, an agent edits it cheaply, and
+the reader sets it at a book's measure in either theme. HTML is for what has
+to be seen.
 
 Every open item with a plan document carries **Plan** on its row, which opens
 the document straight away.

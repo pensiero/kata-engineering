@@ -30,6 +30,7 @@ details.item .detail textarea { background: var(--surface); }
 /* A plan document, read in place of the list. */
 .reading { padding: 20px 24px 24px; }
 .reading .row[aria-current="true"] { background: var(--accent-soft); }
+.next-unread { display: flex; justify-content: flex-end; margin-top: 12px; }
 @media (max-width: 560px) { .wrap { padding-top: 24px; } .row .where { display: none; } }
 </style>
 </head>
@@ -74,6 +75,9 @@ const NEW = "new";         // tracker.py turns "[new] …" into a new item
 
 let state = null, source = "", tab = "";
 let docs = {};             // plan document path -> its text, or null when it was not there at build
+/* Where the project's files are reached from here: beside the page on disk
+   (the build says how far up its root is), the hub's own route through it. */
+let root = "";
 let reading = null;        // the id of the item whose plan document is open (#read=<id>)
 try { tab = localStorage.getItem("trackerTab") || ""; } catch (e) {}
 /* Replies typed here and not yet seen in the rebuilt tracker. They live in
@@ -106,6 +110,24 @@ function read(it) {
   return true;
 }
 const changesOf = (it) => cardChanges(before[it.id] || (unseen(it) ? snaps[it.id] : null), it);
+/* The unread item after this one, in the order Unread lists them (open items
+   first, then the archive), starting over at the top. */
+function nextUnread(id) {
+  const order = items().filter((i) => !closed(i)).concat(items().filter(closed));
+  const at = order.findIndex((i) => i.id === id);
+  return order.slice(at + 1).concat(order.slice(0, Math.max(at, 0))).find((i) => i.id !== id && unseen(i)) || null;
+}
+/* Open it where it is listed: on Unread when that is the tab, else in its stage. */
+function goNextUnread(id) {
+  const next = nextUnread(id);
+  if (!next) return;
+  if (tab !== UNREAD) tab = stageOf(next);
+  location.hash = encodeURIComponent(next.id);
+}
+const unreadLeft = (id) => items().filter((i) => i.id !== id && unseen(i)).length;
+const nextButton = (it) => unreadLeft(it.id) ? el("div", { class: "next-unread" },
+  el("button", { type: "button", class: "btn quiet", title: "Open the next item an agent changed since you last read it (n)",
+    onclick: () => goNextUnread(it.id) }, `Next unread (${unreadLeft(it.id)}) →`)) : null;
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, attrs = {}, ...kids) => {
@@ -207,7 +229,7 @@ function docLink(it, ch) {
    and reply box under it, so it can be answered while reading. */
 function readingView(it) {
   if (read(it)) renderHead();
-  const doc = planDoc(docs[it.doc], it.doc);
+  const doc = planDoc(docs[it.doc], it.doc, root);
   const covers = items().filter((i) => i.doc === it.doc);
   const row = (i) => el("div", { class: "row " + i.status + (unseen(i) ? " unseen" : ""), "aria-current": i.id === it.id ? "true" : null, onclick: () => showItem(i.id) },
     el("span", { class: "dot " + i.status, title: STATUS[i.status] }), el("span", { class: "title" }, i.title),
@@ -215,7 +237,8 @@ function readingView(it) {
     el("span", { class: "where" }, i.id));
   return el("div", { class: "reading" },
     el("button", { type: "button", class: "back", onclick: () => showItem(it.id) }, "← " + it.title),
-    el("h2", {}, doc.title || it.doc), el("p", { class: "src" }, it.doc),
+    el("h2", {}, doc.title || it.doc), el("p", { class: "src" }, it.doc,
+      doc.html ? el("a", { class: "open-out", href: doc.href, target: "_blank", rel: "noopener", title: "The document on its own, the whole window wide" }, "Open in a new tab ↗") : null),
     doc.draw(),
     covers.length > 1 ? el("div", { class: "covers" }, el("div", { class: "lbl" }, "Items in this plan"), el("div", {}, covers.map(row))) : null,
     el("div", { class: "ask detail" },
@@ -255,7 +278,8 @@ function detail(it) {
     (it.blocked_by || []).length ? part("Waits for", it.blocked_by.join(", "), "blocked_by") : null,
     thread.length ? el("div", { class: "thread" }, thread) : null,
     part(questionLabel(it), it.question, "question", needsYou(it) ? "question" : ""),
-    it.for === "me" && it.fresh ? null : replyBox(it));
+    it.for === "me" && it.fresh ? null : replyBox(it),
+    nextButton(it));
 }
 
 /* Opening an item's card reads it. */
@@ -339,6 +363,8 @@ function render() {
 try {
   const data = JSON.parse($("tracker-data").textContent);
   state = data.tracker; source = data.source || "the tracker file"; docs = data.docs || {}; marks = data.marks || {};
+  const via = new URLSearchParams(location.search).get("project");
+  root = location.protocol !== "file:" && via ? "/raw/" + encodeURIComponent(via) + "/" : data.root || "";
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(SEEN_KEY) || "null"); } catch (e) {}
   try { snaps = JSON.parse(localStorage.getItem(SNAP_KEY) || "{}") || {}; } catch (e) {}
@@ -360,6 +386,12 @@ try {
     }
   };
   window.addEventListener("hashchange", route);
+  /* n: the next unread item, after the one open (or the first). */
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "n" || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+    const h = decodeURIComponent(location.hash.slice(1));
+    goNextUnread(h.startsWith("read=") ? h.slice(5) : h);
+  });
   forgetMerged(); newBox(); route();
 } catch (e) {
   $("list").replaceChildren(el("p", { class: "empty" }, "This is the template. Open the page that `tracker.py build` writes next to a tracker."));

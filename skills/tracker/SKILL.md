@@ -113,8 +113,8 @@ from disk in any browser and reloads it after the agent rebuilds.
 - An item you changed (anything its card shows) since the owner last opened
   it stands out, bold with an indigo bar down its left edge, wherever it is,
   and is listed under Unread, the other filter beside Needs you, until they
-  open it or mark the whole tracker read. Their own replies and actions never
-  do. So a change you make is news to them: make it worth reading.
+  open it or mark the whole tracker read (**Next unread**, or `n`, steps from
+  one such card to the next). Their own replies and actions never do. So a change you make is news to them: make it worth reading.
 - Opening such an item shows what changed since they last read it: each
   changed field marked word by word, new agent entries and a moved status
   flagged, the rest greyed. So when a reply changes the work, rewrite the
