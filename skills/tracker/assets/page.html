@@ -73,14 +73,13 @@ const NEW = "new";         // tracker.py turns "[new] …" into a new item
 
 let state = null, source = "", tab = "";
 let docs = {};             // plan document path -> its text, or null when it was not there at build
-/* Where the project's files are reached from here: beside the page on disk
-   (the build says how far up its root is), the hub's own route through it. */
+/* Where the project's files are reached from here: the build says how far up its root is. */
 let root = "";
 let reading = null;        // the id of the item whose plan document is open (#read=<id>)
 try { tab = localStorage.getItem("trackerTab") || ""; } catch (e) {}
 /* Replies typed here and not yet seen in the rebuilt tracker. They live in
-   this browser only (keyed by this page's address: its path from disk, its
-   query through the hub) and leave it only when copied to the agent. */
+   this browser only (keyed by this page's address) and leave it only when
+   copied to the agent. */
 const DRAFT_KEY = "tracker-drafts:" + location.pathname + location.search;
 let drafts = {};           // item id -> {text}; NEW -> the owner's new items
 try { drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}") || {}; } catch (e) {}
@@ -386,8 +385,7 @@ function render() {
 try {
   const data = JSON.parse($("tracker-data").textContent);
   state = data.tracker; source = data.source || "the tracker file"; docs = data.docs || {}; marks = data.marks || {};
-  const via = new URLSearchParams(location.search).get("project");
-  root = location.protocol !== "file:" && via ? "/raw/" + encodeURIComponent(via) + "/" : data.root || "";
+  root = data.root || "";
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(SEEN_KEY) || "null"); } catch (e) {}
   try { snaps = JSON.parse(localStorage.getItem(SNAP_KEY) || "{}") || {}; } catch (e) {}
