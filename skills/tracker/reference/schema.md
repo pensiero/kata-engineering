@@ -17,8 +17,8 @@ decide). The Kata inbox, `~/.kata/INBOX.json`, is the only other tracker.
 ```json
 {
   "schema": 5,
-  "title": "Compass · Plan",
-  "summary": "Every finding from the 5 October review and where it stands. Temporary: deleted once every item is closed.",
+  "title": "Compass",
+  "summary": "A decision-support tool for a core–satellite portfolio: it watches a few mechanical rules and says when to act.",
   "principles": ["Fix what is wrong before what is untidy."],
   "items": [ … ]
 }
@@ -27,8 +27,9 @@ decide). The Kata inbox, `~/.kata/INBOX.json`, is the only other tracker.
 | Field | Meaning |
 |---|---|
 | `schema` | `5`. Older files are read as schema 5 (below) and written as it. |
-| `title` | `<Project> · Plan`, at most 60 characters. |
-| `summary` | At most 240 characters: what it holds, then how its items end ("Long-lived: items close with an outcome."). |
+| `title` | The project's name, as Kata Apps shows it ("Compass Charts", not `compass-charts`). `new` takes it from the folder. |
+| `summary` | What the project is, in a sentence or two (at most 240 characters), never what the tracker holds. `new` takes it from the README's opening. |
+| `links` | Optional pages beside the tracker, shown under the summary: `[{"href": "IDEAS.html", "text": "Every test, ranked"}]`, a web address or a file inside the project. |
 | `principles` | Optional rules an agent works by when nobody is there to ask. No page shows them. |
 | `items` | The work, in the order of work. |
 
@@ -89,7 +90,7 @@ The card is what the task is now; its parts are rewritten in place to stay true.
 | Field | Meaning |
 |---|---|
 | `by`, `at` | `owner` or `agent`; a full ISO timestamp. |
-| `text` | What was said, in Markdown. The owner's entries are added by `tracker.py reply` or the hub. |
+| `text` | What was said, in Markdown. The owner's entries are added by `tracker.py reply` or the hub. A secret in an owner's reply is replaced by `[redacted: where it went]`, with `"redacted": true`, and the secret goes where the project keeps secrets. |
 | `label` | On an agent's entry: `found` (what it found out, with the evidence) or `decided` (what was settled, when the owner's words alone do not say it). |
 | `ask` | On an agent's entry: the question for the owner, one line, its reasons in the entry or the plan. While it is the last thing said, the item **needs the owner**; their reply answers it. |
 | `plan` | A plan mark, added by `build` whenever the item's `plan` changes: the plan as it became. The first is the plan as first written; each later one is shown as "Plan changed". Never written by hand. |

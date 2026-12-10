@@ -5,7 +5,7 @@ Standard library only, Python 3.9+. The file format is specified in
 ../reference/schema.md; this script is a convenience over it, not the only way
 to read or write it — any agent can edit the JSON by hand and run `check`.
 
-    tracker.py new     PATH --title T --summary S
+    tracker.py new     PATH [--title T] [--summary S]   # default: the folder's name, its README's opening
     tracker.py check   PATH
     tracker.py build   PATH                  # check, date what closed, then write PATH's page
     tracker.py brief   [PATH]                # what needs the agent, in a few lines; refreshes a stale page
@@ -48,8 +48,8 @@ FOR = ("agent", "me")
 AUTHORS = ("owner", "agent")
 LABELS = ("found", "decided")   # what an agent entry may say it is
 MOVED = ("findings", "question", "decision")   # schema 4's card parts, now entries in the conversation
-MAX_TITLE = 60        # "<Project> · <scope>"
-MAX_SUMMARY = 240     # two sentences: what it holds, how long it lives
+MAX_TITLE = 60        # the project's name: "Compass Charts"
+MAX_SUMMARY = 240     # what the project is, in a sentence or two
 
 # Item ids are short and safe in a file name, a URL fragment and the page's
 # "[id] reply" lines: letters, digits and _ - . ~ : @ + only.
@@ -57,6 +57,9 @@ ID_RE = re.compile(r"^[A-Za-z0-9_\-.~:@+]{1,64}$")
 REPLY_RE = re.compile(r"^\[([A-Za-z0-9_\-.~:@+]{1,64})\]\s?(.*)$")
 NEW = "new"           # the reply id the page uses for a new item; never an item's id
 MAX_NEW_TITLE = 80
+# A page the tracker links under its description: a web address, or a file
+# inside the project by a relative path.
+LINK_RE = re.compile(r"^(?:https?://\S+|(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[^\\\0:]+)$")
 # A plan document: Markdown, inside the project, named by a relative path.
 DOC_RE = re.compile(r"^(?!/)(?!.*(?:^|/)\.\.?(?:/|$))[^\\\0]+\.(?:md|html)$")
 SENTENCE = re.compile(r"(.+?[.!?])\s+(?=[A-Z0-9(\"'*`])")   # a first sentence, not "e.g. this"
@@ -192,11 +195,15 @@ def problems(t):
     if not title:
         out.append("'title' is missing.")
     elif len(title) > MAX_TITLE:
-        out.append(f"'title' is over {MAX_TITLE} characters: name the project and the scope, nothing more.")
+        out.append(f"'title' is over {MAX_TITLE} characters: it is the project's name, nothing more.")
     if not summary:
-        out.append("'summary' is missing: say what the tracker holds and how long it lives.")
+        out.append("'summary' is missing: say what the project is.")
     elif len(summary) > MAX_SUMMARY:
-        out.append(f"'summary' is over {MAX_SUMMARY} characters: two sentences, what it holds and how long it lives.")
+        out.append(f"'summary' is over {MAX_SUMMARY} characters: say what the project is in a sentence or two.")
+    links = t.get("links", [])
+    if not (isinstance(links, list) and all(isinstance(l, dict) and str(l.get("text") or "").strip()
+                                            and isinstance(l.get("href"), str) and LINK_RE.match(l["href"]) for l in links)):
+        out.append("'links' must be a list of {href, text}: a web address, or a file inside the project.")
     items = t.get("items")
     if not isinstance(items, list):
         return out + ["'items' must be a list."]
@@ -763,14 +770,14 @@ def reopen(t, iid, reason=""):
 
 
 def edit_tracker(t, title=None, summary=None):
-    """What the tracker is called, and what it holds (`summary`)."""
+    """The project's name (`title`), and what the project is (`summary`)."""
     if title is not None:
         if not title.strip():
             raise Refused("A tracker needs a title.")
         t["title"] = " ".join(title.split())
     if summary is not None:
         if not summary.strip():
-            raise Refused("A tracker needs a summary: what it holds, and how long it lives.")
+            raise Refused("A tracker needs a description: what the project is.")
         t["summary"] = " ".join(summary.split())
 
 
@@ -932,13 +939,41 @@ def new_tracker(title, summary=""):
     return {"schema": SCHEMA, "title": title, "summary": summary, "items": []}
 
 
+def name_of(folder):
+    """A project's name from its folder: "compass-charts" is "Compass Charts"."""
+    words = re.split(r"[\s_\-.]+", Path(folder).resolve().name.strip("_"))
+    return " ".join(w[:1].upper() + w[1:] for w in words if w)[:MAX_TITLE] or "Project"
+
+
+def about_of(folder):
+    """What a project is, from the first paragraph of prose in its README,
+    cut to a sentence or two; '' when there is none."""
+    f = Path(folder) / "README.md"
+    try:
+        text = f.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+    text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)       # front matter
+    text = re.sub(r"^(```|~~~).*?^\1[^\n]*$", "", text, flags=re.S | re.M)   # code
+    for para in re.split(r"\n\s*\n", text):
+        para = para.strip()
+        if not para or para[0] in "#|<![>-*+=" and not re.match(r"^\*\w", para) or re.match(r"^\d+\.\s", para):
+            continue
+        para = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", para)          # [text](link) is its text
+        para = re.sub(r"(?<!\w)_(\S[^_]*?)_(?!\w)", r"\1", re.sub(r"\*+|`+", "", " ".join(para.split()))).strip()   # emphasis, code
+        if len(para) <= MAX_SUMMARY:
+            return para
+        cut = [m.end() for m in re.finditer(r"[.!?](?=\s)", para) if m.end() <= MAX_SUMMARY]
+        return para[:cut[-1]] if cut else para[:MAX_SUMMARY - 1].rsplit(" ", 1)[0] + "…"
+    return ""
+
+
 # ---------------------------------------------------------------- cli
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
-    a = sub.add_parser("new");    a.add_argument("path"); a.add_argument("--title", required=True)
-    a.add_argument("--summary", required=True)
+    a = sub.add_parser("new");    a.add_argument("path"); a.add_argument("--title"); a.add_argument("--summary")
     a = sub.add_parser("check");  a.add_argument("path")
     a = sub.add_parser("build");  a.add_argument("path")
     a = sub.add_parser("brief");  a.add_argument("path", nargs="?")
@@ -953,7 +988,11 @@ def main(argv=None):
         if Path(args.path).exists():
             print(f"{args.path} already exists; not overwriting it.", file=sys.stderr)
             return 1
-        t = new_tracker(args.title, args.summary)
+        folder = Path(args.path).resolve().parent
+        t = new_tracker(args.title or name_of(folder), args.summary or about_of(folder))
+        if not t["summary"]:
+            print("No README to describe the project from: give --summary, what the project is.", file=sys.stderr)
+            return 1
         save(args.path, t)
         print(f"Created {args.path} and {write_page(args.path, t)}.")
         return 0

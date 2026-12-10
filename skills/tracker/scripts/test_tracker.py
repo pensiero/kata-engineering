@@ -38,6 +38,27 @@ class Check(unittest.TestCase):
         t["title"] = "x" * (tracker.MAX_TITLE + 1)
         self.assertEqual(len(tracker.problems(t)), 2)
 
+    def test_links_are_web_addresses_or_files_inside_the_project(self):
+        t = sample()
+        t["links"] = [{"href": "IDEAS.html", "text": "Every test, ranked"}, {"href": "https://example.com/x", "text": "Site"}]
+        self.assertEqual(tracker.problems(t), [])
+        for bad in ({"href": "../x.html", "text": "Out"}, {"href": "/etc/x", "text": "Out"}, {"href": "a.html", "text": ""}):
+            t["links"] = [bad]
+            self.assertTrue(any("'links'" in p for p in tracker.problems(t)), bad)
+
+    def test_a_project_is_named_after_its_folder_and_described_by_its_readme(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d) / "compass-charts"
+            folder.mkdir()
+            self.assertEqual((tracker.name_of(folder), tracker.about_of(folder)), ("Compass Charts", ""))
+            (folder / "README.md").write_text("---\ntier: light\n---\n# Compass Charts\n\n```sh\nrun\n```\n\n"
+                                              "A free, **local** stand-in for [charts](https://x.y), in `my_app`. "
+                                              + "More words here. " * 20 + "\n\nLater.\n")
+            about = tracker.about_of(folder)
+            self.assertTrue(about.startswith("A free, local stand-in for charts, in my_app. More words here."), about)
+            self.assertLessEqual(len(about), tracker.MAX_SUMMARY)
+            self.assertTrue(about.endswith("."))
+
     def test_closed_needs_an_outcome(self):
         t = sample()
         t["items"][0]["status"] = "done"

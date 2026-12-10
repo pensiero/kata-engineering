@@ -68,6 +68,7 @@ a { color: var(--accent); }
 .leaves + .sheet { border-top-left-radius: 0; }
 .about { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 20px 24px 16px; }
 .lede { color: var(--muted); max-width: 66ch; }
+.links { margin: 8px 0 0; font-size: 14px; } .links a { color: var(--accent); font-weight: 500; } .links a + a { margin-left: 16px; }
 
 /* Counts of what waits for you, the same wherever they appear. */
 .count { color: var(--muted); font-size: var(--t-s); }

@@ -61,7 +61,9 @@ word by word, until they open it. Make it worth reading.
 ## Start a tracker
 
 One per project, `TRACKER.json` at the root:
-`tracker.py new TRACKER.json --title "<Project> · Plan" --summary "<What it holds>. Long-lived: items close with an outcome."`.
+`tracker.py new TRACKER.json`, which names it after the project's folder
+("Compass Charts") and describes it from the README's opening: correct the
+`summary` if that does not say what the project is.
 Add the items first to do first (`blocked_by` for what must come first, a
 `draft` for what is not ready, saying what it waits for), run `build`, and
 tell the owner in a line what needs them, with the page's `file://` path.

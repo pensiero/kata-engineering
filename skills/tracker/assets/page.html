@@ -37,7 +37,7 @@ details.item .detail textarea { background: var(--surface); }
 <div class="wrap">
   <div class="leaves"><h1 class="leaf only" id="title">Tracker</h1></div>
   <div class="sheet">
-    <div class="about" id="about"><p class="lede" id="lede"></p></div>
+    <div class="about" id="about"><div><p class="lede" id="lede"></p><p class="links" id="links" hidden></p></div></div>
     <div class="tabs" id="tabs" role="tablist" aria-label="Status"></div>
     <div id="list"><p class="empty">Loading the tracker…</p></div>
   </div>
@@ -169,7 +169,12 @@ const even = (s) => s.replace(/\s+/g, " ").trim();
    before the two were split carry the first line in both. */
 const contextOf = (it) => { const t = (it.title || "").trim(), c = (it.context || "").trim(); return c === t ? "" : c.startsWith(t + "\n") ? c.slice(t.length).trim() : c; };
 const newParts = () => ((drafts[NEW] || {}).text || "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
-const ownerSaid = (it, text) => (it.thread || []).some((m) => m.by === "owner" && m.text.trim() === text);
+/* A reply the agent saved with a secret taken out ("redacted": true) still
+   matches its draft, everywhere but the "[redacted…]" mark, so the draft
+   holding the secret is dropped from this browser. */
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ownerSaid = (it, text) => (it.thread || []).some((m) => m.by === "owner" && (m.text.trim() === text || !!m.redacted &&
+  new RegExp("^" + m.text.trim().split(/\[redacted[^\]]*\]/).map(escRe).join("[\\s\\S]+") + "$").test(text)));
 
 /* A typed reply is done with once the rebuilt tracker carries it. */
 function forgetMerged() {
@@ -196,7 +201,10 @@ function renderHead() {
   document.title = state.title || "Tracker";
   $("title").textContent = state.title || "Tracker";
   $("lede").textContent = state.summary || "";
-  $("about").hidden = !state.summary;
+  const links = state.links || [];
+  $("links").hidden = !links.length;
+  $("links").replaceChildren(...links.map((l) => el("a", { href: l.href }, l.text)));
+  $("about").hidden = !state.summary && !links.length;
   const count = (k) => items().filter((i) => inTab(i, k)).length;
   const shown = (k) => items().some((i) => listed(i, k));
   const open = openTab();
@@ -371,7 +379,7 @@ function render() {
   const caret = focused && document.activeElement.selectionStart;
   const doc = reading && items().find((i) => i.id === reading && i.doc && docs[i.doc] != null);
   $("tabs").hidden = $("about").hidden = !!doc;
-  if (!doc) $("about").hidden = !state.summary;
+  if (!doc) $("about").hidden = !state.summary && !(state.links || []).length;
   if (doc) {
     $("list").replaceChildren(readingView(doc));
     if (focused) { const f = document.getElementById(focused); if (f) { f.focus(); try { f.setSelectionRange(caret, caret); } catch (e) {} } }
