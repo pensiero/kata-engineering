@@ -23,7 +23,7 @@ Each item is a **card** and a **conversation**:
   (what was settled), and may end with `ask`: the one-line question for the
   owner. The item *Needs you* while your question is the last word. Give each
   entry `"session"`: your `$CLAUDE_CODE_SESSION_ID`. `build` adds the card's
-  own events (Started, Done, Plan changed, Context changed).
+  own events (Started, Done, Agent wrote / changed the plan, Context changed).
 - The notes (`notes`) are for the next agent, and no page shows them: where
   unfinished work stands, what was tried and dropped and why, where to look,
   the sessions whose transcripts hold more. Terse, for an agent to read, not

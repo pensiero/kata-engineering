@@ -788,6 +788,20 @@ class Conversation(unittest.TestCase):
         self.assertEqual(tracker.talk(it), [])
         self.assertEqual(tracker.problems(t), [])
 
+    def test_a_plan_written_with_a_question_goes_before_it(self):
+        t = sample()
+        it = t["items"][0]
+        it["thread"] = [{"by": "agent", "at": "2030-01-01T10:00:00+00:00", "label": "found", "text": "Two ways.", "ask": "Do A?"}]
+        it["plan"] = "Do A."
+        tracker.mark_card(t)
+        self.assertEqual([("plan" in m, m.get("ask")) for m in it["thread"] if "status" not in m], [(True, None), (False, "Do A?")])
+        self.assertEqual(it["thread"][0]["at"], "2030-01-01T10:00:00+00:00")
+        self.assertEqual(tracker.ask(it), "Do A?")
+        it["plan"] = "Do A, then B."
+        tracker.mark_card(t)
+        self.assertTrue(tracker.is_plan_mark(it["thread"][-1]), "a later rewrite, with no new question, comes after")
+        self.assertEqual(tracker.problems(t), [])
+
     def test_build_puts_every_status_move_and_context_rewrite_in_the_conversation(self):
         t = sample()
         it = t["items"][0]

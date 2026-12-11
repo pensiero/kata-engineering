@@ -339,7 +339,9 @@ def mark_card(t):
     the card as it was and is drawn as nothing; each later one is an event
     ("Plan changed", "Started", "Done", "Context changed"). The plan is kept
     whole, for "Before"; the context only as a hash. While the owner may still
-    rewrite their own item (`fresh`), its context is theirs and not marked."""
+    rewrite their own item (`fresh`), its context is theirs and not marked.
+    A plan written with a question about it, the agent's last word, goes just
+    before that question, at its time: it is what the owner is asked to approve."""
     for it in t["items"]:
         thread = it.get("thread") or []
         last = lambda k: next((m[k] for m in reversed(thread) if is_mark(m) and isinstance(m.get(k), str)), None)
@@ -347,7 +349,13 @@ def mark_card(t):
                "context_sha": "" if it.get("fresh") or not str(it.get("context") or "").strip() else context_sha(it)}
         for k in MARKS:
             if now[k] and last(k) != now[k]:
-                thread.append({"by": "agent", "at": now_iso(), k: now[k]})
+                said = [n for n, m in enumerate(thread) if isinstance(m, dict) and not is_mark(m)]
+                q = said[-1] if said else None
+                if (k == "plan" and q is not None and thread[q].get("by") == "agent" and thread[q].get("ask")
+                        and not any(is_plan_mark(m) for m in thread[(said[-2] + 1 if len(said) > 1 else 0):])):
+                    thread.insert(q, {"by": "agent", "at": thread[q].get("at") or now_iso(), k: now[k]})
+                else:
+                    thread.append({"by": "agent", "at": now_iso(), k: now[k]})
                 it["thread"] = thread
 
 

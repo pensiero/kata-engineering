@@ -299,7 +299,7 @@ function detail(it) {
   const moved = statusWas(ch, STATUS);
   return el("div", { class: "detail" },
     moved ? el("div", { class: "status-line" }, el("span", { class: "dot " + it.status }), STATUS[it.status], moved) : null,
-    el("div", { class: "card" }, el("div", { class: "card-head" }, "The task"),
+    el("div", { class: "card" },
     part("Context", contextOf(it), "context", "", ch && contextOf({ title: ch.was.title, context: ch.was.context })),
     docLink(it, ch), table,
     closed(it) ? part(it.status === "dropped" ? "Why not" : "What was done", it.outcome, "outcome") : part("Plan", it.plan, "plan"),

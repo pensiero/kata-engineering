@@ -211,7 +211,8 @@
      Agent did, Started, Plan changed…), so it is known before it is read. An
      agent's entry that ends with a question is two events: what it says, then
      what it asks. A mark is a one-line event; the first of each kind records
-     the card as it was and draws nothing. */
+     the card as it was and draws nothing, except the plan's: "Agent wrote the
+     plan", in full, then "Agent changed the plan", only what changed. */
   const SAYS = { found: "Agent found", decided: "Agent decided", did: "Agent did" };
   const ASKS = { decision: "Agent asks you to decide", check: "Agent asks you to check" };   // else "Agent asks"
   const MOVED_TO = { doing: "Started", done: "Done", dropped: "Not doing", draft: "Back to draft" };
@@ -228,13 +229,38 @@
     return [before, old];
   }
 
-  /* The events one entry of `it` makes: [{ head, cls, body }], none for a first mark. */
+  /* The plan as an event. Written: in full, it is what the owner approves.
+     Rewritten: only the lines that changed, their words marked, the whole
+     plan one click away; when the two are too far apart for marks to help,
+     the new plan whole and the old one under Before. */
+  function planEvent(text, was) {
+    const body = window.markdown(text, "text");
+    if (was == null) return { head: "Agent wrote the plan", cls: "agent said-plan", body: [body] };
+    const ev = { head: "Agent changed the plan", cls: "agent said-plan" };
+    if (!markWords(body, window.markdown(was, "text"))) { ev.body = [body, ...beforeButton(was)]; return ev; }
+    const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, table, hr";
+    const leaves = [...body.querySelectorAll(BLOCK)].filter((b) => !b.querySelector(BLOCK));
+    const quiet = leaves.filter((b) => !b.querySelector("ins, del"));
+    ev.body = [body];
+    if (!quiet.length || quiet.length === leaves.length) return ev;
+    body.querySelectorAll("ol").forEach((ol) => [...ol.children].forEach((li, i) => { li.value = (ol.start || 1) + i; }));   // numbers kept when lines hide
+    const wrappers = [...body.querySelectorAll("ol, ul, table, blockquote")].filter((w) => [...w.querySelectorAll(BLOCK)].every((b) => quiet.includes(b) || b.querySelector(BLOCK)));
+    const hide = quiet.concat(wrappers);
+    const all = el("button", "btn link before", "Whole plan");
+    all.type = "button";
+    all.addEventListener("click", () => { const show = hide[0].hidden; hide.forEach((b) => { b.hidden = !show; }); all.textContent = show ? "Only what changed" : "Whole plan"; });
+    hide.forEach((b) => { b.hidden = true; });
+    ev.body.push(all);
+    return ev;
+  }
+
+  /* The events one entry of `it` makes: [{ head, cls, body }], none for a first mark (but the plan's). */
   window.eventsOf = function (it, m) {
     const thread = it.thread || [];
     if (isMark(m)) {
       const k = markOf(m), same = thread.filter((x) => isMark(x) && markOf(x) === k), at = same.indexOf(m);
-      if (at < 1) return [];
-      if (k === "plan") return [{ head: "Plan changed", cls: "mark", body: beforeButton(same[at - 1].plan) }];
+      if (at < 1 && k !== "plan") return [];
+      if (k === "plan") return [planEvent(m.plan, at ? same[at - 1].plan : null)];
       if (k === "context_sha") return [{ head: "Context changed", cls: "mark" }];
       const was = same[at - 1].status, now = m.status;
       const head = now === "todo" ? (was === "done" || was === "dropped" ? "Reopened" : was === "draft" ? "Promoted to to-do" : "Back to to-do") : MOVED_TO[now] || now;
@@ -266,13 +292,25 @@
      another way (a reply being rewritten); `opts.decorate(m, n, li)` adds to
      an entry's first event (tools on a reply). */
   window.timeline = function (it, ch, opts) {
-    const list = el("ol", "timeline");
+    const list = el("ol", "timeline"), thread = it.thread || [];
     let divided = false;
-    (it.thread || []).forEach((m, n) => {
-      if (!m) return;
+    const drawn = new Set();
+    /* A plan recorded just after the question about it (before build put it
+       first): drawn before the question, which asks to approve it. */
+    const planAfter = (m, n) => {
+      if (!m.ask || m.by === "owner") return -1;
+      for (let j = n + 1; j < thread.length && isMark(thread[j]); j++)
+        if (markOf(thread[j]) === "plan" && Math.abs(Date.parse(thread[j].at) - Date.parse(m.at)) <= 10 * 60e3) return j;
+      return -1;
+    };
+    thread.forEach((m, n) => {
+      if (!m || drawn.has(n)) return;
       const fresh = !!ch && ch.fresh(m);
       const swap = opts.replace && opts.replace(m, n);
-      const nodes = swap ? [swap] : window.eventsOf(it, m).map((ev) => window.eventNode(ev, opts.when(m.at), fresh));
+      const draw = (x) => window.eventsOf(it, x).map((ev) => window.eventNode(ev, opts.when(x.at), !!ch && ch.fresh(x)));
+      let nodes = swap ? [swap] : draw(m);
+      const j = swap ? -1 : planAfter(m, n);
+      if (j >= 0) { drawn.add(j); nodes = [...nodes.slice(0, -1), ...draw(thread[j]), nodes[nodes.length - 1]]; }
       if (!nodes.length) return;
       if (fresh && !divided) { divided = true; list.append(el("li", "ev-divider", "New since you last read")); }
       if (opts.decorate) opts.decorate(m, n, nodes[0]);
