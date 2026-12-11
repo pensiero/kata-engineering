@@ -232,10 +232,17 @@
   /* The plan as an event. Written: in full, it is what the owner approves.
      Rewritten: only the lines that changed, their words marked, the whole
      plan one click away; when the two are too far apart for marks to help,
-     the new plan whole and the old one under Before. */
-  function planEvent(text, was) {
+     the new plan whole and the old one under Before. A written plan that is
+     still the card's is folded: the card says it already. */
+  function planEvent(it, text, was) {
     const body = window.markdown(text, "text");
-    if (was == null) return { head: "Agent wrote the plan", cls: "agent said-plan", body: [body] };
+    if (was == null) {
+      // While it is still the plan on the card, it is folded here: the card says it already.
+      if (text !== String(it.plan || "").trim()) return { head: "Agent wrote the plan", cls: "agent said-plan", body: [body] };
+      const fold = el("details", "plan-fold");
+      fold.append(el("summary", "", "The plan on the card"), body);
+      return { head: "Agent wrote the plan", cls: "agent said-plan", body: [fold] };
+    }
     const ev = { head: "Agent changed the plan", cls: "agent said-plan" };
     if (!markWords(body, window.markdown(was, "text"))) { ev.body = [body, ...beforeButton(was)]; return ev; }
     const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, table, hr";
@@ -272,7 +279,7 @@
     if (isMark(m)) {
       const k = markOf(m), same = thread.filter((x) => isMark(x) && markOf(x) === k), at = same.indexOf(m);
       if (at < 1 && (k !== "plan" || backfilled(it, m))) return [];
-      if (k === "plan") return [planEvent(m.plan, at ? same[at - 1].plan : null)];
+      if (k === "plan") return [planEvent(it, m.plan, at ? same[at - 1].plan : null)];
       if (k === "context_sha") return [{ head: "Context changed", cls: "mark" }];
       const was = same[at - 1].status, now = m.status;
       const head = now === "todo" ? (was === "done" || was === "dropped" ? "Reopened" : was === "draft" ? "Promoted to to-do" : "Back to to-do") : MOVED_TO[now] || now;

@@ -197,6 +197,9 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .ev.mark .ev-what { font-weight: 500; color: var(--muted); }
 .ev.mark .btn.before { height: auto; font-size: var(--t-s); font-weight: 600; }
 .ev.mark .was-text { flex-basis: 100%; font-size: var(--t-m); }
+.plan-fold > summary { cursor: pointer; width: max-content; font-size: var(--t-s); color: var(--muted); }
+.plan-fold > summary:hover { color: var(--ink); }
+.plan-fold[open] > summary { margin-bottom: 4px; }
 .ev.fresh .ev-what { color: var(--accent); }
 .ev.fresh::before { box-shadow: 0 0 0 3px var(--accent-soft); }
 .ev-divider { display: flex; align-items: center; gap: 10px; margin-left: -24px; font-size: var(--t-s); font-weight: 600; color: var(--accent); }

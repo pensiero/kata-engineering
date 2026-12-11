@@ -55,7 +55,11 @@ Never edit a built page or the template for one project.
 4. **Say each thing once.** The card never restates the conversation, an entry
    never restates the card, and an outcome is not the plan again: the `did`
    entries are the steps, the outcome their summary. A "yes" to
-   your question is the decision: nothing more to write.
+   your question is the decision: nothing more to write. A plan you ask the
+   owner to approve is shown right above your question, so each part says its
+   own thing: the entry what you found and the options, the `plan` what will
+   be done (written as a plan, never "Recommendation: …"), the `ask` only
+   what is left ("Build the plan?", or the one choice it leaves open).
 5. **Write for the owner**: their words for titles and context, evidence and
    numbers, Markdown in every text (a list for a list, `code` for a file).
    Follow the project's privacy rules: if any item is private, the whole
