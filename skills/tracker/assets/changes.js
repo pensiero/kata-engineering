@@ -254,12 +254,24 @@
     return ev;
   }
 
+  /* A first plan mark that records a plan written before marks existed, which
+     build added when it first ran with them: an hour or more after the last
+     thing said, or, with nothing said before it, on a later day than the item
+     was created. Not something the agent did then, so not drawn: the plan is
+     on the card. An agent's own plan is marked as it writes it. */
+  function backfilled(it, m) {
+    const thread = it.thread || [];
+    const said = thread.slice(0, thread.indexOf(m)).filter((x) => x && !isMark(x));
+    if (said.length) return Date.parse(m.at) - Date.parse(said[said.length - 1].at) > 3600e3;
+    return !!it.created && String(m.at).slice(0, 10) > it.created;
+  }
+
   /* The events one entry of `it` makes: [{ head, cls, body }], none for a first mark (but the plan's). */
   window.eventsOf = function (it, m) {
     const thread = it.thread || [];
     if (isMark(m)) {
       const k = markOf(m), same = thread.filter((x) => isMark(x) && markOf(x) === k), at = same.indexOf(m);
-      if (at < 1 && k !== "plan") return [];
+      if (at < 1 && (k !== "plan" || backfilled(it, m))) return [];
       if (k === "plan") return [planEvent(m.plan, at ? same[at - 1].plan : null)];
       if (k === "context_sha") return [{ head: "Context changed", cls: "mark" }];
       const was = same[at - 1].status, now = m.status;
