@@ -229,21 +229,21 @@ function section(label, text, cls = "") {
 }
 
 function replyBox(it) {
+  let approve = null;
   const ta = el("textarea", { id: "reply-" + it.id, "aria-label": "Reply about " + it.title,
     placeholder: needsYou(it) && it.for !== "me" ? "Your answer" : closed(it) ? "Why it should be reopened: a reply reopens it" : it.for === "me" ? "What you did, or a note" : "Reply",
     oninput: (e) => {
       if (e.target.value.trim()) drafts[it.id] = { text: e.target.value }; else delete drafts[it.id];
       saveDrafts(); renderOutbox();
+      if (approve) approve.hidden = !!e.target.value.trim();
     } });
   ta.value = (drafts[it.id] || {}).text || "";
   if (!needsYou(it) || it.for === "me") return ta;
-  // An agent's question comes with its recommendation: Approve puts yes to it in the reply, to copy with the rest.
-  const approve = el("button", { type: "button", class: "btn", title: "Replies “Yes, as you recommend”, with anything you wrote under it",
-    onclick: () => {
-      const yes = "Yes, as you recommend.";
-      if (!ta.value.startsWith(yes)) ta.value = ta.value.trim() ? yes + "\n\n" + ta.value : yes;
-      ta.dispatchEvent(new Event("input"));
-    } }, "Approve");
+  // An agent's question comes with its recommendation: while the box is empty, Approve puts yes to it in the
+  // reply, to copy with the rest. Once something is written, the reply is that.
+  approve = el("button", { type: "button", class: "btn", title: "Replies “Yes, as you recommend”",
+    onclick: () => { ta.value = "Yes, as you recommend."; ta.dispatchEvent(new Event("input")); } }, "Approve");
+  approve.hidden = !!ta.value.trim();
   return el("div", { class: "reply-box" }, ta, el("div", { class: "actions" }, approve));
 }
 
