@@ -9,6 +9,7 @@ import os
 import re
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 
 import tracker
@@ -869,6 +870,9 @@ class Conversation(unittest.TestCase):
         self.assertEqual(len(it["thread"]), n, "nothing changed since: nothing more to mark")
         tracker.up_to_date(dict(t, schema=6))
         self.assertEqual(len(it["thread"]), n, "a schema 6 file is left as it is")
+        fresh = {"id": "N1", "title": "New", "status": "todo", "plan": "Do it."}
+        tracker.up_to_date({"schema": 5, "items": [fresh]})
+        self.assertNotIn("thread", fresh, "an item added since the last build gets its marks from the build")
 
     def test_a_reply_that_reopened_an_item_can_still_be_rewritten(self):
         t = sample()
@@ -916,6 +920,56 @@ class Render(unittest.TestCase):
         self.assertIn("Question: Blue or green?", md)
         self.assertIn("Not doing: Not worth it: nobody asked.", md)
         self.assertNotIn("Old idea", tracker.render(sample(), status="waiting"))
+
+
+
+class Schedules(unittest.TestCase):
+    def tracker_with(self, *scheds):
+        t = sample()
+        t["schedules"] = list(scheds)
+        return t
+
+    def test_a_schedule_says_when_and_what(self):
+        ok = {"id": "ledger", "title": "Weekly ledger", "every": "week", "on": "sat", "at": "10:00", "command": "uv run ledger.py"}
+        self.assertEqual(tracker.problems(self.tracker_with(ok)), [])
+        bad = [({"id": "x", "title": "X"}, "'every' or 'dates'"),
+               ({"id": "x", "title": "X", "every": "fortnight"}, "'every' is"),
+               ({"id": "x", "title": "X", "dates": ["24 Dec"]}, "'dates' is"),
+               ({"id": "x", "title": "X", "every": "day", "command": "a", "prompt": "b"}, "not both"),
+               ({"id": "x", "title": "X", "every": "day", "auto": True}, "neither"),
+               ({"id": "x", "title": "X", "every": "day", "label": "local.x", "command": "a"}, "launchd runs it"),
+               ({"id": "x", "title": "X", "every": "day", "item": "nope"}, "not an item"),
+               ({"id": "x", "title": "X", "every": "day", "when": "soon"}, "unknown when")]
+        for sched, says in bad:
+            self.assertIn(says, " ".join(tracker.problems(self.tracker_with(sched))), sched)
+
+    def test_when_it_falls_due(self):
+        now = datetime(2026, 12, 13, 17, 0)   # a Sunday
+        cases = [({"every": "week", "on": "sat", "at": "10:00", "from": "2026-10-31"}, (12, 12, 10), (12, 19, 10)),
+                 ({"every": "weekday", "at": "07:30"}, (12, 11, 7), (12, 14, 7)),
+                 ({"every": "month", "on": 20, "at": "18:30"}, (11, 20, 18), (12, 20, 18)),
+                 ({"every": "3 hours"}, (12, 13, 15), (12, 13, 18)),
+                 ({"dates": ["2026-12-24T22:45", "2027-01-22"]}, None, (12, 24, 22))]
+        for s, last, nxt in cases:
+            got = tracker.last_due(s, now)
+            self.assertEqual(got and (got.month, got.day, got.hour), last, s)
+            got = tracker.next_due(s, now)
+            self.assertEqual((got.month, got.day, got.hour), nxt, s)
+        self.assertIsNone(tracker.next_due({"every": "day", "until": "2026-12-01"}, now), "ended")
+        self.assertEqual(tracker.next_due({"every": "month", "on": 31}, datetime(2027, 2, 1)).day, 28, "the 31st of February is its last day")
+
+    def test_the_owner_switches_auto_and_pause_only(self):
+        t = self.tracker_with({"id": "r", "title": "Remind me", "every": "day"},
+                              {"id": "s", "title": "Script", "every": "day", "command": "true"})
+        with self.assertRaises(tracker.Refused):
+            tracker.set_schedule(t, "r", auto=True)
+        tracker.set_schedule(t, "s", auto=True)
+        tracker.set_schedule(t, "r", paused=True)
+        self.assertEqual((t["schedules"][1].get("auto"), t["schedules"][0].get("paused")), (True, True))
+        tracker.set_schedule(t, "s", auto=False)
+        self.assertNotIn("auto", t["schedules"][1])
+        with self.assertRaises(tracker.Refused):
+            tracker.set_schedule(t, "gone", paused=True)
 
 
 if __name__ == "__main__":

@@ -36,7 +36,8 @@ import os
 import re
 import sys
 import tempfile
-from datetime import date, datetime, timezone
+import calendar
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 SCHEMA = 6
@@ -122,9 +123,9 @@ def base_marks(it):
     and the context's hash. An item from before records what its card says now
     as the baseline (`base`): never drawn, so nothing it said long ago turns up
     as news; the next change to any of them is."""
-    thread = it.setdefault("thread", [])
-    if not isinstance(thread, list):
-        return
+    thread = it.get("thread")
+    if not isinstance(thread, list) or not any(is_mark(m) for m in thread):
+        return   # an item new since the last build: its first marks are its own, made by this build
     at = max([m.get("at", "") for m in thread if isinstance(m, dict)] + [""]) or now_iso()
     now = card_values(it)
     for k in MARKS:
@@ -223,6 +224,7 @@ def problems(t):
     if not (isinstance(links, list) and all(isinstance(l, dict) and str(l.get("text") or "").strip()
                                             and isinstance(l.get("href"), str) and LINK_RE.match(l["href"]) for l in links)):
         out.append("'links' must be a list of {href, text}: a web address, or a file inside the project.")
+    out += schedule_problems(t)
     items = t.get("items")
     if not isinstance(items, list):
         return out + ["'items' must be a list."]
@@ -384,6 +386,195 @@ def mark_card(t, by="agent"):
                                  and not any(is_plan_mark(m) for m in thread[thread.index(q):]))
                 thread.append({"by": by, "at": q["at"] if with_question else now_iso(), k: now[k]})
                 it["thread"] = thread
+
+
+# ---------------------------------------------------------------- schedules
+#
+# A project's recurring work (reference/schema.md, "Schedules"): when it falls
+# due, and what is done then. Times are the machine's local time. Whatever runs
+# them (the Kata hub) keeps what happened outside the file.
+
+EVERY_RE = re.compile(r"^(?:(\d+) )?(hour|day|weekday|week|month|year)s?$")
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$")
+SCHEDULE_KEYS = {"id", "title", "what", "every", "at", "on", "from", "until", "dates", "command", "prompt",
+                 "auto", "label", "record", "item", "paused", "late"}
+OWNER_SETS = ("auto", "paused")   # what the owner may switch on a schedule; the rest is the agent's
+LATE = 24                         # hours after it falls due that it may still run
+
+
+def schedule_problems(t):
+    """Every way the tracker's `schedules` break the format."""
+    scheds = t.get("schedules", [])
+    if not isinstance(scheds, list):
+        return ["'schedules' must be a list."]
+    out, seen = [], set()
+    items = {i.get("id") for i in t.get("items") or [] if isinstance(i, dict)}
+    for n, s in enumerate(scheds):
+        where = f"Schedule {s.get('id') or '#' + str(n + 1)}" if isinstance(s, dict) else f"Schedule #{n + 1}"
+        if not isinstance(s, dict):
+            out.append(f"{where} must be an object.")
+            continue
+        sid = s.get("id")
+        if not (isinstance(sid, str) and ID_RE.match(sid)) or sid in seen:
+            out.append(f"{where}: needs an id of its own (letters, digits and _ - . ~ : @ +).")
+        seen.add(sid)
+        if not str(s.get("title") or "").strip():
+            out.append(f"{where}: needs a 'title'.")
+        extra = set(s) - SCHEDULE_KEYS
+        if extra:
+            out.append(f"{where}: unknown {', '.join(sorted(extra))} (reference/schema.md, \"Schedules\").")
+        every, dates = s.get("every"), s.get("dates")
+        if (every is None) == (dates is None):
+            out.append(f"{where}: give 'every' or 'dates', one of them.")
+        if every is not None and not (isinstance(every, str) and EVERY_RE.match(every)):
+            out.append(f"{where}: 'every' is hour, day, weekday, week, month or year, or '<n> hours', '<n> days'….")
+        if dates is not None and not (isinstance(dates, list) and dates and all(isinstance(d, str) and DATE_RE.match(d) for d in dates)):
+            out.append(f"{where}: 'dates' is a list of YYYY-MM-DD, or YYYY-MM-DDTHH:MM.")
+        if "at" in s and not (isinstance(s["at"], str) and TIME_RE.match(s["at"])):
+            out.append(f"{where}: 'at' is a time, HH:MM.")
+        on = s.get("on")
+        if on is not None and not (on in WEEKDAYS or (isinstance(on, int) and 1 <= on <= 31)):
+            out.append(f"{where}: 'on' is a weekday (mon … sun) or a day of the month (1-31).")
+        for k in ("from", "until"):
+            if k in s and not (isinstance(s[k], str) and DATE_RE.match(s[k])):
+                out.append(f"{where}: '{k}' is a date, YYYY-MM-DD.")
+        if s.get("command") and s.get("prompt"):
+            out.append(f"{where}: a 'command' or a 'prompt', not both.")
+        if s.get("label") and (s.get("command") or s.get("prompt") or s.get("auto")):
+            out.append(f"{where}: with 'label', launchd runs it: no 'command', 'prompt' or 'auto'.")
+        if s.get("auto") and not (s.get("command") or s.get("prompt")):
+            out.append(f"{where}: 'auto' runs its 'command' or 'prompt': it has neither.")
+        rec = s.get("record")
+        if rec is not None and not (isinstance(rec, dict) and isinstance(rec.get("file"), str) and isinstance(rec.get("who"), str)
+                                    and not rec["file"].startswith("/") and ".." not in Path(rec["file"]).parts):
+            out.append(f"{where}: 'record' is {{file, who}}: a JSON list of runs inside the project, and this schedule's name in it.")
+        if s.get("item") and s["item"] not in items:
+            out.append(f"{where}: 'item' {s['item']} is not an item of this tracker.")
+        if "late" in s and not (isinstance(s["late"], (int, float)) and s["late"] > 0):
+            out.append(f"{where}: 'late' is a number of hours.")
+    return out
+
+
+def _at(s):
+    h, m = (s.get("at") or "09:00").split(":")
+    return time(int(h), int(m))
+
+
+def _when(d, s):
+    """A date of `dates`, with its own time or the schedule's."""
+    return datetime.fromisoformat(d) if "T" in d else datetime.combine(date.fromisoformat(d), _at(s))
+
+
+def _add_months(d, n, day):
+    y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
+    return d.replace(year=y, month=m + 1, day=min(day, calendar.monthrange(y, m + 1)[1]))
+
+
+def _start(s):
+    """The first time it can fall due."""
+    first = date.fromisoformat(s["from"]) if s.get("from") else date(2000, 1, 1)
+    every = s.get("every") or ""
+    unit = EVERY_RE.match(every).group(2) if EVERY_RE.match(every) else ""
+    start = datetime.combine(first, _at(s))
+    if unit == "week" and s.get("on") in WEEKDAYS:
+        start += timedelta(days=(WEEKDAYS.index(s["on"]) - first.weekday()) % 7)
+    if unit == "month" and isinstance(s.get("on"), int):
+        start = _add_months(start.replace(day=1), 0 if s["on"] >= first.day else 1, s["on"])
+    return start
+
+
+def times(s, lo, hi):
+    """Every time schedule `s` falls due in [lo, hi], oldest first."""
+    until = datetime.combine(date.fromisoformat(s["until"]), time(23, 59)) if s.get("until") else None
+    hi = min(hi, until) if until else hi
+    if s.get("dates"):
+        return sorted(t for t in (_when(d, s) for d in s["dates"]) if lo <= t <= hi)
+    n, unit = EVERY_RE.match(s["every"]).groups()
+    n, start, out = int(n or 1), _start(s), []
+    if unit in ("hour", "day", "week"):
+        step = timedelta(hours=n) if unit == "hour" else timedelta(days=n * (7 if unit == "week" else 1))
+        k = max(0, -(-(lo - start) // step)) if lo > start else 0
+        t = start + k * step
+        while t <= hi:
+            out.append(t)
+            t += step
+    elif unit == "weekday":
+        d = max(lo.date(), start.date())
+        while (t := datetime.combine(d, _at(s))) <= hi:
+            if t >= lo and t >= start and d.weekday() < 5:
+                out.append(t)
+            d += timedelta(days=1)
+    else:   # month, year
+        months, day = n * (12 if unit == "year" else 1), start.day if not isinstance(s.get("on"), int) else s["on"]
+        k = max(0, ((lo.year - start.year) * 12 + lo.month - start.month) // months - 1) if lo > start else 0
+        while (t := _add_months(start.replace(day=1), k * months, day)) <= hi:
+            if t >= lo:
+                out.append(t)
+            k += 1
+    return out
+
+
+def last_due(s, now):
+    """When `s` last fell due, at or before `now`; None if never yet."""
+    span = {"hour": 2, "day": 3, "weekday": 5, "week": 15, "month": 64, "year": 740}
+    unit = EVERY_RE.match(s["every"]).group(2) if s.get("every") else None
+    lo = now - timedelta(days=span[unit] * int(EVERY_RE.match(s["every"]).group(1) or 1)) if unit else datetime(2000, 1, 1)
+    got = times(s, lo, now)
+    return got[-1] if got else None
+
+
+def next_due(s, now):
+    """When `s` next falls due, after `now`; None if never again."""
+    for days in (3, 40, 800):
+        got = [t for t in times(s, now, now + timedelta(days=days)) if t > now]
+        if got:
+            return got[0]
+    return None
+
+
+def say_when(s):
+    """When a schedule falls due, in a few words: "every Saturday at 10:00"."""
+    at = s.get("at") or "09:00"
+    if s.get("dates"):
+        return f"on {len(s['dates'])} set dates" + (f", at {at}" if s.get("at") else "")
+    n, unit = EVERY_RE.match(s["every"]).groups()
+    names = dict(zip(WEEKDAYS, ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")))
+    if unit == "hour":
+        return f"every {n} hours" if n else f"every hour at :{at[3:]}"
+    if unit == "week" and s.get("on") in WEEKDAYS and not n:
+        return f"every {names[s['on']]} at {at}"
+    if unit == "month" and isinstance(s.get("on"), int) and not n:
+        return f"every month on the {s['on']}{'st' if s['on'] % 10 == 1 and s['on'] != 11 else 'nd' if s['on'] % 10 == 2 and s['on'] != 12 else 'rd' if s['on'] % 10 == 3 and s['on'] != 13 else 'th'}, at {at}"
+    if unit == "weekday":
+        return f"every weekday at {at}"
+    return f"every {n + ' ' + unit + 's' if n else unit} at {at}"
+
+
+def find_schedule(t, sid):
+    s = next((x for x in t.get("schedules") or [] if x.get("id") == sid), None)
+    if s is None:
+        raise Refused(f"There is no schedule '{sid}' here any more.")
+    return s
+
+
+def set_schedule(t, sid, auto=None, paused=None):
+    """The owner switches a schedule: `auto` (whatever it does runs by itself
+    when it falls due) or `paused` (it does not fall due at all)."""
+    s = find_schedule(t, sid)
+    if auto is not None:
+        if auto and not (s.get("command") or s.get("prompt")):
+            raise Refused("It has nothing to run by itself: it is a reminder.")
+        if auto:
+            s["auto"] = True
+        else:
+            s.pop("auto", None)
+    if paused is not None:
+        if paused:
+            s["paused"] = True
+        else:
+            s.pop("paused", None)
 
 
 # ---------------------------------------------------------------- render

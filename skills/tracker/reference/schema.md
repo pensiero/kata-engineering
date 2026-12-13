@@ -106,6 +106,38 @@ it. Nothing is said twice: an entry never restates the card or its changes,
 and a "yes" to a question is the decision. Schema 4's `findings`, `question`
 and `decision` on the card become entries when an older file is read.
 
+## Schedules
+
+Recurring work, at the top level beside `items`: what falls due when, and what
+is done then. The Kata hub shows every project's schedules, says what is due,
+and runs what may run by itself; what happened is kept outside the file.
+
+```json
+"schedules": [
+  { "id": "l03-ledger", "title": "L03's weekly insider ledger", "every": "week", "on": "sat", "at": "10:00",
+    "until": "2028-06-30", "command": "uv run python -I experiments/L03/ledger.py --fetch", "item": "L03",
+    "what": "Records the week's European insider buying. A missed week is fine; never let three pass." }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `id`, `title` | As an item's. |
+| `every` | `hour`, `day`, `weekday`, `week`, `month` or `year`, or `<n> hours`, `<n> days`, `<n> weeks`… With `at` (HH:MM, local time, default 09:00), `on` (a weekday `mon`…`sun` for a week, a day 1–31 for a month) and `from`, `until` (dates). |
+| `dates` | Instead of `every`: the set days, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, for what follows no rule. |
+| `what` | What it is for and what to do, in Markdown, as the owner reads it. |
+| `command` | A shell command, run in the project's folder: no agent. |
+| `prompt` | What an agent is asked, in the project's folder (`claude "<prompt>"`). |
+| neither | A reminder: the owner does it. |
+| `auto` | The owner's switch: when it falls due, its `command` or `prompt` runs by itself. Off, it reminds them, with a button to run it. |
+| `paused` | The owner's switch: it does not fall due. |
+| `late` | Hours after it falls due that it may still run (default 24); past them it is missed. |
+| `label` | Run by launchd under this label, not by Kata: the hub shows it and can start it now. |
+| `record` | `{file, who}`: a JSON list of runs the project keeps itself (`who`, `ok`, `started`, `finished`, `note`), read for this schedule's last run. |
+| `item` | The item it serves. |
+
+The agent writes schedules; the owner switches `auto` and `paused`.
+
 ## Text
 
 `context`, `plan`, `outcome` and every entry's `text` and `ask` are Markdown:
