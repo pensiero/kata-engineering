@@ -39,8 +39,8 @@ import tempfile
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-SCHEMA = 5
-SCHEMAS = (1, 2, 3, 4, 5)   # older files: `load` brings them up to date, and any write sets 5
+SCHEMA = 6
+SCHEMAS = (1, 2, 3, 4, 5, 6)   # older files: `load` brings them up to date, and any write sets 6
 STATUSES = ("draft", "todo", "doing", "done", "dropped")   # the order they are always shown in
 CLOSED = ("done", "dropped")
 KINDS = ("task", "decision", "check")
@@ -110,7 +110,26 @@ def up_to_date(t):
             if i.get("status") == "waiting":
                 i["status"] = "todo"
             into_thread(i)
+    if isinstance(t.get("schema"), int) and t["schema"] < 6:
+        for i in t["items"]:
+            if isinstance(i, dict):
+                base_marks(i)
     return t
+
+
+def base_marks(it):
+    """Schema 6 marks every field the card shows, not only the plan, the status
+    and the context's hash. An item from before records what its card says now
+    as the baseline (`base`): never drawn, so nothing it said long ago turns up
+    as news; the next change to any of them is."""
+    thread = it.setdefault("thread", [])
+    if not isinstance(thread, list):
+        return
+    at = max([m.get("at", "") for m in thread if isinstance(m, dict)] + [""]) or now_iso()
+    now = card_values(it)
+    for k in MARKS:
+        if now[k] and not any(is_mark(m) and isinstance(m.get(k), str) for m in thread):
+            thread.append({"by": "agent", "at": at, k: now[k], "base": True})
 
 
 def into_thread(it):
@@ -281,7 +300,7 @@ def entry_problem(m):
     if not (isinstance(m, dict) and m.get("by") in AUTHORS and m.get("at")):
         return "every thread entry needs 'by' (owner|agent) and 'at'."
     if is_mark(m):
-        return "" if m["by"] == "agent" else "a mark ('plan', 'status', 'context_sha') is written by build, as the agent's."
+        return ""   # written by build: the owner's when one of their actions made it
     if not (str(m.get("text") or "").strip() or str(m.get("ask") or "").strip()):
         return "every thread entry needs 'text' (an agent's may have only 'ask')."
     if m["by"] == "owner" and ("label" in m or "ask" in m):
@@ -295,15 +314,18 @@ def entry_problem(m):
     return ""
 
 
-MARKS = ("plan", "status", "context_sha")   # what a mark records: one each
+# What a mark records, one field each, in the order one build adds them: every
+# field the card shows that says what the task is. `context_sha`, a hash of the
+# context, is schema 5's: still read, never written.
+MARKS = ("status", "title", "context", "plan", "doc", "blocked_by", "for", "outcome")
+OLD_MARKS = ("context_sha",)
 
 
 def is_mark(m):
     """An entry `build` adds when the card changes (`mark_card`), not something
-    anyone said: the plan as it became, the status it moved to, or a short hash
-    of the context (the context itself is on the card; only the event is kept)."""
+    anyone said: one field of the card as it became."""
     return (isinstance(m, dict) and not m.get("text") and not m.get("ask")
-            and any(isinstance(m.get(k), str) for k in MARKS))
+            and any(isinstance(m.get(k), str) for k in MARKS + OLD_MARKS))
 
 
 def is_plan_mark(m):
@@ -328,32 +350,39 @@ def decided(it):
     return [m["text"] for m in talk(it) if m.get("label") == "decided" and m.get("text")]
 
 
-def context_sha(it):
-    return hashlib.sha1(str(it.get("context") or "").strip().encode()).hexdigest()[:10]
+def card_values(it):
+    """Each marked field of the card as one string ("" when empty). While the
+    owner may still rewrite their own item (`fresh`), its title and context
+    are theirs: not marked."""
+    text = lambda k: str(it.get(k) or "").strip()
+    mine = it.get("fresh")
+    return {"status": it.get("status") or "", "title": "" if mine else text("title"),
+            "context": "" if mine else text("context"), "plan": text("plan"), "doc": text("doc"),
+            "blocked_by": ", ".join(str(b) for b in it.get("blocked_by") or []),
+            "for": "me" if it.get("for") == "me" else "", "outcome": text("outcome")}
 
 
-def mark_card(t):
-    """Put every change to a card in its conversation, as it happens: when an
-    item's plan, status or context is not what its last mark of that kind
-    holds, add a mark with it as it is now. The first of each kind records
-    the card as it was and is drawn as nothing; each later one is an event
-    ("Plan changed", "Started", "Done", "Context changed"). The plan is kept
-    whole, for "Before"; the context only as a hash. While the owner may still
-    rewrite their own item (`fresh`), its context is theirs and not marked.
-    A plan written with a question about it, the agent's last word, takes that
-    question's time: the conversation draws it between what the entry says and
-    what it asks, since it is what the owner is asked to approve."""
+def mark_card(t, by="agent"):
+    """Put every change to a card in its conversation, as it happens: when a
+    field of an item's card is not what its last mark of that kind holds, add
+    a mark with it as it is now (`by` the owner when one of their actions
+    changed it). A field is first marked when it gets a value; after that,
+    emptying it is a change too. Each field's text is kept whole, so the
+    conversation can show what changed. A plan written with a question about
+    it, the agent's last word, takes that question's time: the conversation
+    draws it between what the entry says and what it asks, since it is what
+    the owner is asked to approve."""
     for it in t["items"]:
         thread = it.get("thread") or []
         last = lambda k: next((m[k] for m in reversed(thread) if is_mark(m) and isinstance(m.get(k), str)), None)
-        now = {"plan": str(it.get("plan") or "").strip(), "status": it["status"],
-               "context_sha": "" if it.get("fresh") or not str(it.get("context") or "").strip() else context_sha(it)}
+        now = card_values(it)
         for k in MARKS:
-            if now[k] and last(k) != now[k]:
+            was = last(k)
+            if (was is None and now[k]) or (was is not None and was != now[k] and not (k in ("title", "context") and it.get("fresh"))):
                 q = next((m for m in reversed(thread) if isinstance(m, dict) and not is_mark(m)), None)
                 with_question = (k == "plan" and q and q.get("by") == "agent" and q.get("ask") and q.get("at")
                                  and not any(is_plan_mark(m) for m in thread[thread.index(q):]))
-                thread.append({"by": "agent", "at": q["at"] if with_question else now_iso(), k: now[k]})
+                thread.append({"by": by, "at": q["at"] if with_question else now_iso(), k: now[k]})
                 it["thread"] = thread
 
 
@@ -638,7 +667,7 @@ def mark_unread(it):
 
 
 # ---------------------------------------------------------------- owner actions
-# What the owner may write (reference/schema.md, "Who writes what"). An item
+# What the owner may write (reference/schema.md, "Status, and who moves it"). An item
 # the owner added stays theirs to edit or delete while it is `fresh`, that is
 # until an agent first works on it and clears the flag. Every owner write the
 # agent should look at sets `unread`; the agent clears it once processed.
@@ -824,10 +853,10 @@ def stamp(t):
             it["closed"] = it["updated"] if it.get("updated") not in (None, "", today) else now_iso()
 
 
-def finish(path, t):
-    """Write a valid tracker and its page."""
+def finish(path, t, by="agent"):
+    """Write a valid tracker and its page; the card's changes are `by` whoever made them."""
     stamp(t)
-    mark_card(t)
+    mark_card(t, by)
     t["schema"] = SCHEMA
     save(path, t)
     return write_page(path, t)
@@ -847,7 +876,7 @@ def act(path, action, *args, **kwargs):
     issues = problems(t)
     if issues:
         raise Refused(issues[0])
-    finish(path, t)
+    finish(path, t, "owner")
     return result
 
 

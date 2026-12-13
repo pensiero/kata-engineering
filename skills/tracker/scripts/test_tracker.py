@@ -794,7 +794,7 @@ class Conversation(unittest.TestCase):
         it["thread"] = [{"by": "agent", "at": "2030-01-01T10:00:00+00:00", "label": "found", "text": "Two ways.", "ask": "Do A?"}]
         it["plan"] = "Do A."
         tracker.mark_card(t)
-        self.assertEqual([("plan" in m, m.get("ask")) for m in it["thread"] if "status" not in m], [(False, "Do A?"), (True, None)],
+        self.assertEqual([("plan" in m, m.get("ask")) for m in it["thread"] if "plan" in m or "ask" in m], [(False, "Do A?"), (True, None)],
                          "the entry stays whole: the page draws the plan between what it found and what it asks")
         self.assertEqual(next(m for m in it["thread"] if "plan" in m)["at"], "2030-01-01T10:00:00+00:00")
         self.assertEqual(tracker.ask(it), "Do A?")
@@ -804,22 +804,28 @@ class Conversation(unittest.TestCase):
         self.assertNotEqual(it["thread"][-1]["at"], "2030-01-01T10:00:00+00:00", "and at its own time")
         self.assertEqual(tracker.problems(t), [])
 
-    def test_build_puts_every_status_move_and_context_rewrite_in_the_conversation(self):
+    def test_build_puts_every_change_to_the_card_in_the_conversation(self):
         t = sample()
         it = t["items"][0]
         it.pop("thread", None)
         it["context"] = "Said once."
         tracker.mark_card(t)
         tracker.mark_card(t)
-        first = [m for m in it["thread"] if "status" in m or "context_sha" in m]
+        first = [m for m in it["thread"] if "status" in m or "context" in m]
         self.assertEqual([m.get("status") for m in first if "status" in m], [it["status"]], "the first mark records the card, once")
         it["status"] = "doing"
+        it["blocked_by"] = ["T2"]
         tracker.mark_card(t)
         it["status"], it["outcome"] = "done", "Did it."
         it["context"] = "Said better."
+        it["blocked_by"] = []
         tracker.mark_card(t)
         self.assertEqual([m["status"] for m in it["thread"] if "status" in m], [first[0]["status"], "doing", "done"])
-        self.assertEqual(sum(1 for m in it["thread"] if "context_sha" in m), 2)
+        self.assertEqual([m["context"] for m in it["thread"] if "context" in m], ["Said once.", "Said better."], "kept whole, to show what changed")
+        self.assertEqual([m["blocked_by"] for m in it["thread"] if "blocked_by" in m], ["T2", ""], "emptied is a change too")
+        self.assertEqual([m["outcome"] for m in it["thread"] if "outcome" in m], ["Did it."])
+        self.assertEqual([k for m in it["thread"][-4:] for k in tracker.MARKS if k in m], ["status", "context", "blocked_by", "outcome"],
+                         "one build adds them in the card's order")
         self.assertEqual(tracker.talk(it), [])
         self.assertEqual(tracker.problems(t), [])
         before = tracker.mark(it)
@@ -833,10 +839,36 @@ class Conversation(unittest.TestCase):
         tracker.mark_card(t)
         tracker.edit(t, new["id"], "Mine\n\nBetter words.")
         tracker.mark_card(t)
-        self.assertFalse(any("context_sha" in m for m in new["thread"]))
+        self.assertFalse(any("context" in m or "title" in m for m in new["thread"]))
         new.pop("fresh")
         tracker.mark_card(t)
-        self.assertEqual(sum(1 for m in new["thread"] if "context_sha" in m), 1)
+        self.assertEqual(sum(1 for m in new["thread"] if "context" in m), 1)
+
+    def test_a_change_the_owner_made_is_marked_as_theirs(self):
+        t = sample()
+        it = t["items"][0]
+        tracker.mark_card(t)
+        tracker.archive(t, it["id"], "dropped", "Not worth it.")
+        tracker.mark_card(t, "owner")
+        self.assertEqual([(m["by"], m.get("status") or m.get("outcome")) for m in it["thread"][-2:]], [("owner", "dropped"), ("owner", "Not worth it.")])
+        self.assertEqual(tracker.problems(t), [])
+
+    def test_a_card_from_before_schema_6_starts_from_what_it_says_now(self):
+        t = sample()
+        it = t["items"][0]
+        it.update(context="Long ago.", outcome="Some progress.", blocked_by=["T2"])
+        it["thread"] = [{"by": "agent", "at": "2030-01-01T00:00:00+00:00", "status": it["status"]},
+                        {"by": "agent", "at": "2030-01-01T00:00:00+00:00", "context_sha": "abc"}]
+        t["schema"] = 5
+        tracker.up_to_date(t)
+        base = [m for m in it["thread"] if m.get("base")]
+        self.assertEqual({k for m in base for k in tracker.MARKS if k in m}, {"title", "context", "blocked_by", "outcome"})
+        self.assertTrue(all(m["at"] == "2030-01-01T00:00:00+00:00" for m in base), "dated with the item's last entry, not today")
+        n = len(it["thread"])
+        tracker.mark_card(t)
+        self.assertEqual(len(it["thread"]), n, "nothing changed since: nothing more to mark")
+        tracker.up_to_date(dict(t, schema=6))
+        self.assertEqual(len(it["thread"]), n, "a schema 6 file is left as it is")
 
     def test_a_reply_that_reopened_an_item_can_still_be_rewritten(self):
         t = sample()
@@ -869,8 +901,7 @@ class Conversation(unittest.TestCase):
         bad = [({"by": "owner", "at": "x", "text": "Hi", "ask": "Ok?"}, "'label' and 'ask' are for the agent"),
                ({"by": "agent", "at": "x", "text": "Hi", "label": "maybe"}, "'label' is one of"),
                ({"by": "agent", "at": "x", "ask": "One?\nTwo?"}, "on one line"),
-               ({"by": "agent", "at": "x"}, "needs 'text'"),
-               ({"by": "owner", "at": "x", "plan": "Mine."}, "written by build")]
+               ({"by": "agent", "at": "x"}, "needs 'text'")]
         for entry, says in bad:
             t["items"][0]["thread"] = [entry]
             self.assertIn(says, " ".join(tracker.problems(t)), entry)

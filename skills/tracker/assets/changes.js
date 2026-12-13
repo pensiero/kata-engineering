@@ -1,17 +1,11 @@
-/* What changed on a card since the owner last opened it, shared by every
-   tracker's page (inlined by `tracker.py build`) and the Kata hub (served
-   as-is). Both keep what each card showed when it was last opened (its
-   snapshot, as `tracker.py snapshot` makes it) and draw the card against it:
-
-   - a part that changed carries the bar an unread row has, its added words
-     marked and its removed words struck through; a part that is new, or
-     gone, says so;
-   - a part that did not change folds to its first lines, so a changed card
-     reads as its changes;
-   - the agent's entries after the ones already read carry the bar too.
-
-   With no snapshot (a card never opened, or nothing changed) the card is
-   drawn as it is. Uses window.markdown (markdown.js). */
+/* A card and its conversation, shared by every tracker's page (inlined by
+   `tracker.py build`) and the Kata hub (served as-is). The card says what is
+   true now and is never marked. The conversation says what happened, every
+   change to the card included: a field written is shown in full (folded
+   while the card still says it), a field changed shows only what changed.
+   Both keep what each card showed when it was last opened (its snapshot, as
+   `tracker.py snapshot` makes it): the events after it are new, under "New
+   since you last read". Uses window.markdown (markdown.js). */
 (function () {
   "use strict";
 
@@ -20,10 +14,10 @@
   const blank = (v) => v == null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length);
 
   /* The conversation, as tracker.py reads it: a mark is an entry `build` adds
-     when the card changes (its plan, status or context: tracker.py MARKS); the
+     when a field of the card changes (tracker.py MARKS and OLD_MARKS); the
      rest is what the owner and the agent said. The question waiting on the
      owner is the agent's last word, when it asks. */
-  const MARKS = ["plan", "status", "context_sha"];
+  const MARKS = ["status", "title", "context", "plan", "doc", "blocked_by", "for", "outcome", "context_sha"];
   const isMark = (m) => !!m && !m.text && !m.ask && MARKS.some((k) => typeof m[k] === "string");
   const markOf = (m) => MARKS.find((k) => typeof m[k] === "string");
   const talk = (it) => (it.thread || []).filter((m) => m && !isMark(m));
@@ -46,23 +40,16 @@
     return s;
   };
 
-  /* How the card of `it` differs from snapshot `was`: null when there is no
-     snapshot or nothing differs. Else { was, of(key): "changed" | "new" |
-     "removed" | "same", fresh(entry): whether an agent entry is new }. */
+  /* What happened on `it` since snapshot `was`: null when there is no
+     snapshot or nothing new. Else { fresh(entry): whether an entry is new }:
+     the agent's entries and the marks after the ones counted then. */
   window.cardChanges = function (was, it) {
     if (!was || typeof was !== "object") return null;
-    const same = (k) => JSON.stringify(blank(was[k]) ? null : was[k]) === JSON.stringify(blank(it[k]) ? null : it[k]);
     const read = typeof was.thread === "number" ? was.thread : Infinity;
-    const entries = agentEntries(it);
-    const fresh = new Set(entries.slice(read));
+    const fresh = new Set(agentEntries(it).slice(read));
     // Marks the card got since (a snapshot from before marks were counted has none new).
     if (typeof was.marks === "number") (it.thread || []).filter(isMark).slice(was.marks).forEach((m) => fresh.add(m));
-    if (SHOWN.every(same) && !fresh.size) return null;
-    return {
-      was,
-      of: (k) => same(k) ? "same" : blank(was[k]) ? "new" : blank(it[k]) ? "removed" : "changed",
-      fresh: (m) => fresh.has(m),
-    };
+    return fresh.size ? { fresh: (m) => fresh.has(m) } : null;
   };
 
   // ------------------------------------------------------------ words marked
@@ -133,7 +120,7 @@
   }
 
   /* Plain text (a title) with its changes marked. */
-  window.markedText = function (text, oldText) {
+  const markedText = function (text, oldText) {
     const n = el("span", "", text);
     if (oldText != null && oldText !== text) markWords(n, el("span", "", oldText));
     return n;
@@ -141,78 +128,26 @@
 
   // ------------------------------------------------------------ a card's parts
 
-  const TAG = { changed: "Changed", new: "New", removed: "Removed" };
-  const tag = (how) => el("span", "change-tag", TAG[how]);
-
-  /* One part of a card: its label, then its text as Markdown, drawn against
-     the card's changes `ch` (cardChanges) for field `key`; `oldText`, when
-     given, is what the part showed then (a field shown trimmed). Null when
-     the part has nothing to show. */
-  window.cardPart = function (label, text, key, ch, cls, oldText) {
-    let how = ch && key ? ch.of(key) : null;
-    const was = !how ? null : oldText !== undefined ? oldText : ch.was[key];
-    if (how && oldText !== undefined) how = blank(was) ? (blank(text) ? null : "new") : blank(text) ? "removed" : was === text ? "same" : "changed";
-    if (blank(text) && how !== "removed") return null;
+  /* One part of a card: its label, then its text as Markdown. Null when it has nothing to show. */
+  window.cardPart = function (label, text, cls) {
+    if (blank(text)) return null;
     const part = el("div", "part" + (cls ? " " + cls : ""));
-    const lbl = el("div", "lbl", label);
-    part.append(lbl);
-    if (how === "removed") {
-      part.classList.add("removed");
-      lbl.append(tag(how));
-      part.append(window.markdown(String(was), "text"));
-      return part;
-    }
-    const body = window.markdown(text, "text");
-    part.append(body);
-    if (how === "changed" || how === "new") {
-      part.classList.add("changed");
-      lbl.append(tag(how));
-      if (how === "changed" && typeof was === "string" && !markWords(body, window.markdown(was, "text"))) {
-        const before = el("button", "btn link before", "Before");
-        before.type = "button";
-        before.title = "What it said when you last opened it";
-        const old = window.markdown(was, "text"); old.classList.add("was-text"); old.hidden = true;
-        before.addEventListener("click", () => { old.hidden = !old.hidden; before.textContent = old.hidden ? "Before" : "Hide before"; });
-        lbl.append(before);
-        part.append(old);
-      }
-    } else if (how === "same" && !/(^|\s)question(\s|$)/.test(cls || "")) fold(part, body);   // an open question is never greyed
+    part.append(el("div", "lbl", label), window.markdown(text, "text"));
     return part;
   };
-
-  /* Something a card shows that is not text (a table, the refs, the plan
-     document's link): the bar and a tag when it changed, folded when not. */
-  window.cardMark = function (node, key, ch) {
-    const how = node && ch ? ch.of(key) : null;
-    if (!how || how === "same" || how === "removed") return node;
-    node.classList.add("changed");
-    const lbl = node.querySelector(".lbl");
-    if (lbl) lbl.append(tag(how));
-    return node;
-  };
-
-  /* What did not change on a changed card is grey and shows its first lines; a click reads it all. */
-  function fold(part, body) {
-    part.classList.add("same", "folded");
-    part.title = "Not changed since you last opened it: click to read it all";
-    part.addEventListener("click", (e) => {
-      if (!part.classList.contains("folded") || e.target.closest("a, button")) return;
-      part.classList.remove("folded"); part.removeAttribute("title");
-    });
-    requestAnimationFrame(() => {   // short enough to read whole: nothing to fold
-      if (body.isConnected && body.scrollHeight <= body.clientHeight + 4) { part.classList.remove("folded"); part.removeAttribute("title"); }
-    });
-  }
 
   // ------------------------------------------------------------ the conversation
 
   /* The conversation is a timeline: every event says one thing, and its
      heading says what kind of thing that is (You, Agent found, Agent asks,
-     Agent did, Started, Plan changed…), so it is known before it is read. An
-     agent's entry that ends with a question is two events: what it says, then
-     what it asks. A mark is a one-line event; the first of each kind records
-     the card as it was and draws nothing, except the plan's: "Agent wrote the
-     plan", in full, then "Agent changed the plan", only what changed. */
+     Agent did, Started, Agent changed the plan…), so it is known before it is
+     read. An agent's entry that ends with a question is two events: what it
+     says, then what it asks. A mark is the card changing, one field each, by
+     one rule: a field written is shown in full, folded while the card still
+     says it; a field changed shows only what changed, the whole a click away.
+     The status, the title and the context were there when the item began:
+     their first mark draws nothing. A mark `base` records a card from before
+     its fields were marked and draws nothing either. */
   const SAYS = { found: "Agent found", decided: "Agent decided", did: "Agent did" };
   const ASKS = { decision: "Agent asks you to decide", check: "Agent asks you to check" };   // else "Agent asks"
   const MOVED_TO = { doing: "Started", done: "Done", dropped: "Not doing", draft: "Back to draft" };
@@ -229,21 +164,21 @@
     return [before, old];
   }
 
-  /* The plan as an event. Written: in full, it is what the owner approves.
-     Rewritten: only the lines that changed, their words marked, the whole
-     plan one click away; when the two are too far apart for marks to help,
-     the new plan whole and the old one under Before. A written plan that is
-     still the card's is folded: the card says it already. */
-  function planEvent(it, text, was) {
+  /* A text field of the card as an event. Written: in full, folded while it
+     is still what the card says. Changed: only the lines that changed, their
+     words marked, the whole one click away; when the two are too far apart
+     for marks to help, the new text whole and the old under Before. Emptied:
+     the old text under Before. `card` is what the card says now. */
+  function textEvent(heads, text, was, card) {
+    if (!text) { const ev = { head: heads.removed, cls: "agent card-change" }; ev.body = was ? beforeButton(was) : []; return ev; }
     const body = window.markdown(text, "text");
-    if (was == null) {
-      // While it is still the plan on the card, it is folded here: the card says it already.
-      if (text !== String(it.plan || "").trim()) return { head: "Agent wrote the plan", cls: "agent said-plan", body: [body] };
+    if (!was) {
+      if (text !== card) return { head: heads.wrote, cls: "agent card-change", body: [body] };
       const fold = el("details", "plan-fold");
-      fold.append(el("summary", "", "The plan on the card"), body);
-      return { head: "Agent wrote the plan", cls: "agent said-plan", body: [fold] };
+      fold.append(el("summary", "", "As on the card"), body);
+      return { head: heads.wrote, cls: "agent card-change", body: [fold] };
     }
-    const ev = { head: "Agent changed the plan", cls: "agent said-plan" };
+    const ev = { head: heads.changed, cls: "agent card-change" };
     if (!markWords(body, window.markdown(was, "text"))) { ev.body = [body, ...beforeButton(was)]; return ev; }
     const BLOCK = "p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, table, hr";
     const leaves = [...body.querySelectorAll(BLOCK)].filter((b) => !b.querySelector(BLOCK));
@@ -253,13 +188,17 @@
     body.querySelectorAll("ol").forEach((ol) => [...ol.children].forEach((li, i) => { li.value = (ol.start || 1) + i; }));   // numbers kept when lines hide
     const wrappers = [...body.querySelectorAll("ol, ul, table, blockquote")].filter((w) => [...w.querySelectorAll(BLOCK)].every((b) => quiet.includes(b) || b.querySelector(BLOCK)));
     const hide = quiet.concat(wrappers);
-    const all = el("button", "btn link before", "Whole plan");
+    const all = el("button", "btn link before", heads.whole);
     all.type = "button";
-    all.addEventListener("click", () => { const show = hide[0].hidden; hide.forEach((b) => { b.hidden = !show; }); all.textContent = show ? "Only what changed" : "Whole plan"; });
+    all.addEventListener("click", () => { const show = hide[0].hidden; hide.forEach((b) => { b.hidden = !show; }); all.textContent = show ? "Only what changed" : heads.whole; });
     hide.forEach((b) => { b.hidden = true; });
     ev.body.push(all);
     return ev;
   }
+
+  const said = (verb, what) => ({ wrote: verb + " wrote " + what, changed: verb + " changed " + what, removed: verb + " removed " + what });
+  /* What was done, why not, or the progress, by the status the item had when it was written. */
+  const OUTCOME = { done: "what was done", dropped: "why not" };
 
   /* A first plan mark that records a plan written before marks existed, which
      build added when it first ran with them: an hour or more after the last
@@ -273,17 +212,37 @@
     return !!it.created && String(m.at).slice(0, 10) > it.created;
   }
 
-  /* The events one entry of `it` makes: [{ head, cls, body }], none for a first mark (but the plan's). */
+  /* The events one entry of `it` makes: [{ head, cls, body }]; none for a mark that records the card as it began. */
   window.eventsOf = function (it, m) {
     const thread = it.thread || [];
     if (isMark(m)) {
       const k = markOf(m), same = thread.filter((x) => isMark(x) && markOf(x) === k), at = same.indexOf(m);
-      if (at < 1 && (k !== "plan" || backfilled(it, m))) return [];
-      if (k === "plan") return [planEvent(it, m.plan, at ? same[at - 1].plan : null)];
-      if (k === "context_sha") return [{ head: "Context changed", cls: "mark" }];
-      const was = same[at - 1].status, now = m.status;
-      const head = now === "todo" ? (was === "done" || was === "dropped" ? "Reopened" : was === "draft" ? "Promoted to to-do" : "Back to to-do") : MOVED_TO[now] || now;
-      return [{ head, cls: "mark moved " + now }];
+      const now = m[k], was = at > 0 ? same[at - 1][k] : null;
+      if (m.base || (at < 1 && ["status", "title", "context", "context_sha"].includes(k))) return [];
+      const who = m.by === "owner" ? "You" : "Agent";
+      const card = (f) => String(it[f] || "").trim();
+      switch (k) {
+        case "status": {
+          const head = now === "todo" ? (was === "done" || was === "dropped" ? "Reopened" : was === "draft" ? "Promoted to to-do" : "Back to to-do") : MOVED_TO[now] || now;
+          return [{ head, cls: "mark moved " + now }];
+        }
+        case "context_sha": return [{ head: "Context changed", cls: "mark" }];
+        case "title": return [{ head: who + " changed the title", cls: "mark", body: [markedText(now, was)] }];
+        case "plan":
+          if (at < 1 && backfilled(it, m)) return [];
+          return [textEvent({ ...said(who, "the plan"), whole: "Whole plan" }, now, was, card("plan"))];
+        case "context": return [textEvent({ ...said(who, "the context"), whole: "Whole context" }, now, was, card("context"))];
+        case "outcome": {
+          const st = thread.slice(0, thread.indexOf(m) + 1).reverse().find((x) => isMark(x) && typeof x.status === "string");
+          const what = OUTCOME[st ? st.status : it.status] || "the progress";
+          return [textEvent({ ...said(who, what), whole: "All of it" }, now, was, card("outcome"))];
+        }
+        case "doc": return [{ head: now ? (was ? who + " changed the plan document" : who + " added a plan document") : who + " removed the plan document",
+          cls: "mark", body: [el("p", "", now || was)] }];
+        case "blocked_by": return [{ head: now ? "Waits for " + now : "Waits for nothing now", cls: "mark" }];
+        case "for": return [{ head: now === "me" ? "Left for you to do" : "Back with the agent", cls: "mark" }];
+      }
+      return [];
     }
     if (m.by === "owner") return [{ head: "You", cls: "owner", body: m.text ? [window.markdown(m.text, "text")] : [] }];
     const out = [];
@@ -338,8 +297,4 @@
     return list.children.length ? list : null;
   };
 
-  /* "Was To do", beside the status, when it moved. */
-  window.statusWas = function (ch, labels) {
-    return ch && ch.of("status") === "changed" ? el("span", "status-was", "was " + (labels[ch.was.status] || ch.was.status)) : null;
-  };
 })();

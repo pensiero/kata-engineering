@@ -248,13 +248,13 @@ function replyBox(it) {
 }
 
 /* The link from a card to its plan document, titled by the document's own heading. */
-function docLink(it, ch) {
+function docLink(it) {
   if (!it.doc) return null;
   const text = docs[it.doc];
   const link = text == null ? el("div", { class: "doclink gone" }, el("span", { class: "name" }, it.doc + " is not there"))
     : el("button", { type: "button", class: "doclink", onclick: () => { location.hash = "read=" + encodeURIComponent(it.id); } },
       el("span", { class: "name" }, planDoc(text, it.doc).title || it.doc), el("span", { class: "go" }, "Read"));
-  return cardMark(el("div", { class: "part" }, el("div", { class: "lbl" }, "Plan document"), link), "doc", ch);
+  return el("div", { class: "part" }, el("div", { class: "lbl" }, "Plan document"), link);
 }
 
 /* An item's plan document, with the items it covers and the item's question
@@ -286,27 +286,25 @@ function showItem(id) {
 }
 
 /* A card: what the task is now (what is wanted, the plan, or once closed what
-   was done), framed, then the conversation, the timeline of what happened,
-   then the reply box. Drawn against what it showed when the
-   owner last opened it, when an agent changed it since. */
+   was done), framed and never marked, then the conversation, the timeline of
+   what happened, the card's changes included, from "New since you last read"
+   when an agent changed it since the owner last opened it; then the reply box. */
 function detail(it) {
   const ch = changesOf(it);
-  const part = (label, text, key, cls, was) => cardPart(label, text, key, ch, cls, was);
+  const part = cardPart;
   const thread = timeline(it, ch, { when });
-  const table = it.table && it.table.length ? cardMark(el("div", { class: "tw part" }, el("table", { class: "mini" },
+  const table = it.table && it.table.length ? el("div", { class: "tw part" }, el("table", { class: "mini" },
     el("tr", {}, ...it.table[0].map((c) => el("th", {}, String(c)))),
-    ...it.table.slice(1).map((r) => el("tr", {}, ...r.map((c) => el("td", {}, String(c))))))), "table", ch) : null;
-  const moved = statusWas(ch, STATUS);
+    ...it.table.slice(1).map((r) => el("tr", {}, ...r.map((c) => el("td", {}, String(c))))))) : null;
   return el("div", { class: "detail" },
-    moved ? el("div", { class: "status-line" }, el("span", { class: "dot " + it.status }), STATUS[it.status], moved) : null,
     el("div", { class: "card" },
-    part("Context", contextOf(it), "context", "", ch && contextOf({ title: ch.was.title, context: ch.was.context })),
-    docLink(it, ch), table,
-    closed(it) ? part(it.status === "dropped" ? "Why not" : "What was done", it.outcome, "outcome") : part("Plan", it.plan, "plan"),
-    !closed(it) ? part("Progress", it.outcome, "outcome") : null,
+    part("Context", contextOf(it)),
+    docLink(it), table,
+    closed(it) ? part(it.status === "dropped" ? "Why not" : "What was done", it.outcome) : part("Plan", it.plan),
+    !closed(it) ? part("Progress", it.outcome) : null,
     closed(it) && it.plan ? planFolded(it.plan) : null,
-    (it.refs || []).length ? cardMark(el("p", { class: "refs part" }, it.refs.join(", ")), "refs", ch) : null,
-    (it.blocked_by || []).length ? part("Waits for", it.blocked_by.join(", "), "blocked_by") : null),
+    (it.refs || []).length ? el("p", { class: "refs part" }, it.refs.join(", ")) : null,
+    (it.blocked_by || []).length ? part("Waits for", it.blocked_by.join(", ")) : null),
     thread ? el("div", { class: "conversation" }, el("div", { class: "card-head" }, "Conversation"), thread) : null,
     it.for === "me" && it.fresh ? null : replyBox(it),
     cardFoot(it));
@@ -319,13 +317,12 @@ const planFolded = (plan) => el("details", { class: "part planned" }, el("summar
 function itemEl(it) {
   const open = needsYou(it) || !!drafts[it.id];
   const filtered = openTab() === NEEDS || openTab() === UNREAD;
-  const ch = changesOf(it);
   const d = el("details", { class: "item", id: it.id, open,
     ontoggle: () => { if (!d.open && before[it.id]) { delete before[it.id]; redraw(d, it); } } },
     el("summary", { class: "row " + it.status + (unseen(it) ? " unseen" : ""),
         onclick: (e) => { if (read(it)) { e.currentTarget.classList.remove("unseen"); renderHead(); redraw(d, it); } } },
       el("span", { class: "dot " + it.status, title: STATUS[it.status] }),
-      el("span", { class: "title" }, ch && ch.of("title") === "changed" ? markedText(it.title, ch.was.title) : it.title),
+      el("span", { class: "title" }, it.title),
       it.for === "me" ? el("span", { class: "flag me" }, "Yours") : null,
       filtered ? el("span", { class: "flag" }, STATUS[it.status]) : needsYou(it) && it.for !== "me" ? el("span", { class: "flag needs" }, "Needs you") : null,
       it.status === "dropped" && !filtered ? el("span", { class: "flag" }, STATUS.dropped) : null,
