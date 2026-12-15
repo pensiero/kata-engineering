@@ -100,6 +100,10 @@ a { color: var(--accent); }
   cursor: help; vertical-align: 1px; flex: none; }
 .tip::before { content: "i"; }
 
+/* Icons (drawIcon in changes.js) */
+.icon { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.icon .fill { fill: currentColor; stroke: none; }
+
 /* Buttons and fields */
 button { font: inherit; color: inherit; }
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: var(--control); padding: 0 12px;
@@ -159,13 +163,15 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
    was done), then the conversation, then the reply box. */
 .detail { display: flex; flex-direction: column; gap: 16px; }
 .detail .lbl { font-size: var(--t-s); font-weight: 600; color: var(--muted); margin-bottom: 3px; }
+/* A part of the card has its icon, the one the conversation draws where that part changed. */
+.lbl .icon, .refs .icon { width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
 .detail .text { max-width: 68ch; overflow-wrap: anywhere; }
 .detail .question { background: var(--waiting-soft); border-radius: var(--radius-lg); padding: 12px 16px; }
 .detail .question .lbl { color: var(--waiting-ink); }
 .detail .refs { font-size: var(--t-s); color: var(--muted); overflow-wrap: anywhere; }
 .status-line { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: var(--t-s); flex-wrap: wrap; }
 /* An item: the card (what the task is now) framed apart, then the
-   conversation under it, a timeline on a rail with a dot per event. Each
+   conversation under it, a timeline on a rail with an icon per event. Each
    event's heading says what kind of thing it is (You, Agent found, Agent
    asks, Started…); the owner's words and the question still waiting on them
    stand out; a line marks where what the owner has not read begins. */
@@ -173,19 +179,18 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
   border-radius: var(--radius-lg); padding: 12px 18px 16px; }
 .card-head { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .conversation { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
-.timeline { list-style: none; margin: 0; padding: 0 0 0 24px; position: relative; display: flex; flex-direction: column; gap: 16px; }
-.timeline::before { content: ""; position: absolute; left: 6px; top: 8px; bottom: 8px; width: 2px; border-radius: 1px; background: var(--line); }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 32px; position: relative; display: flex; flex-direction: column; gap: 16px; }
+.timeline::before { content: ""; position: absolute; left: 14px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
 .ev { position: relative; overflow-wrap: anywhere; }
-.ev::before { content: ""; position: absolute; left: -23px; top: 5px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%;
-  background: var(--surface); border: 2px solid var(--muted); }
-.ev.owner::before { background: var(--accent); border-color: var(--accent); }
-.ev.agent::before { border-color: var(--accent); }
-.ev.asks::before { border-color: var(--waiting); }
-.ev.asks.open::before { background: var(--waiting); }
-.ev.mark::before { left: -21px; top: 6px; width: 8px; height: 8px; border: 0; background: var(--line); }
-.ev.moved.doing::before { background: var(--doing); }
-.ev.moved.done::before { background: var(--done); }
-.ev.moved.dropped::before { background: var(--dropped); }
+.ev-ico { position: absolute; left: -28px; top: -1px; width: 22px; height: 22px; box-sizing: border-box; border-radius: 50%; display: grid; place-items: center;
+  background: var(--surface); border: 1px solid var(--line); color: var(--accent); }
+.ev-ico .icon { width: 12px; height: 12px; }
+.ev.owner .ev-ico { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.ev.asks .ev-ico { color: var(--waiting); }
+.ev.asks.open .ev-ico { background: var(--waiting-soft); border-color: var(--waiting); color: var(--waiting-ink); }
+.ev.mark .ev-ico { color: var(--muted); }
+.ev.moved.doing .ev-ico { color: var(--doing); }
+.ev.moved.done .ev-ico { color: var(--done); border-color: var(--done); }
 .ev-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: var(--t-s); margin-bottom: 2px; }
 .ev-what { font-weight: 600; color: var(--ink); }
 .ev-when { color: var(--muted); }
@@ -201,8 +206,8 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .plan-fold > summary:hover { color: var(--ink); }
 .plan-fold[open] > summary { margin-bottom: 4px; }
 .ev.fresh .ev-what { color: var(--accent); }
-.ev.fresh::before { box-shadow: 0 0 0 3px var(--accent-soft); }
-.ev-divider { display: flex; align-items: center; gap: 10px; margin-left: -24px; font-size: var(--t-s); font-weight: 600; color: var(--accent); }
+.ev.fresh .ev-ico { box-shadow: 0 0 0 3px var(--accent-soft); }
+.ev-divider { display: flex; align-items: center; gap: 10px; margin-left: -32px; font-size: var(--t-s); font-weight: 600; color: var(--accent); }
 .ev-divider::after { content: ""; flex: 1; height: 1px; background: var(--accent); opacity: .5; }
 .card-foot { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
 details.planned > summary { cursor: pointer; }

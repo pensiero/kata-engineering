@@ -825,8 +825,8 @@ class Conversation(unittest.TestCase):
         self.assertEqual([m["context"] for m in it["thread"] if "context" in m], ["Said once.", "Said better."], "kept whole, to show what changed")
         self.assertEqual([m["blocked_by"] for m in it["thread"] if "blocked_by" in m], ["T2", ""], "emptied is a change too")
         self.assertEqual([m["outcome"] for m in it["thread"] if "outcome" in m], ["Did it."])
-        self.assertEqual([k for m in it["thread"][-4:] for k in tracker.MARKS if k in m], ["status", "context", "blocked_by", "outcome"],
-                         "one build adds them in the card's order")
+        self.assertEqual([k for m in it["thread"][-4:] for k in tracker.MARKS if k in m], ["context", "blocked_by", "status", "outcome"],
+                         "one build adds them in the card's order, closing last")
         self.assertEqual(tracker.talk(it), [])
         self.assertEqual(tracker.problems(t), [])
         before = tracker.mark(it)

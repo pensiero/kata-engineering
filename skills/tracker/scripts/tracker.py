@@ -378,7 +378,9 @@ def mark_card(t, by="agent"):
         thread = it.get("thread") or []
         last = lambda k: next((m[k] for m in reversed(thread) if is_mark(m) and isinstance(m.get(k), str)), None)
         now = card_values(it)
-        for k in MARKS:
+        # Closing is the last thing that happens: whatever else changed comes before it, what was done with it.
+        ending = ("status", "outcome") if now["status"] in CLOSED else ()
+        for k in [k for k in MARKS if k not in ending] + list(ending):
             was = last(k)
             if (was is None and now[k]) or (was is not None and was != now[k] and not (k in ("title", "context") and it.get("fresh"))):
                 q = next((m for m in reversed(thread) if isinstance(m, dict) and not is_mark(m)), None)
