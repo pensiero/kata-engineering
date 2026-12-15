@@ -170,15 +170,33 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .detail .question .lbl { color: var(--waiting-ink); }
 .detail .refs { font-size: var(--t-s); color: var(--muted); overflow-wrap: anywhere; }
 .status-line { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: var(--t-s); flex-wrap: wrap; }
-/* An item: the card (what the task is now) framed apart, then the
-   conversation under it, a timeline on a rail with an icon per event. Each
-   event's heading says what kind of thing it is (You, Agent found, Agent
-   asks, Started…); the owner's words and the question still waiting on them
-   stand out; a line marks where what the owner has not read begins. */
-.card { display: flex; flex-direction: column; gap: 16px; background: var(--paper); border: 1px solid var(--line);
-  border-radius: var(--radius-lg); padding: 12px 18px 16px; }
-.card-head { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.conversation { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+/* A card opens on the one thing that matters now, on its own ground; under it
+   a line each for the rest, opened when wanted. The last is the story: a fold
+   per turn, each a rail with an icon per event. */
+.card { display: flex; flex-direction: column; }
+.lead { background: var(--paper); border-radius: var(--radius-lg); padding: 12px 16px 14px; margin-bottom: 8px; }
+.lead.done > .lbl { color: var(--done); }
+.lead.asking { background: var(--waiting-soft); }
+.lead.asking > .lbl { color: var(--waiting-ink); }
+.lead .q { font-weight: 600; } .lead .q + .md { margin-top: 8px; }
+.lead .refs { margin: 10px 0 0; }
+.card > .tw, .card > .part, .card > .refs { margin: 8px 0; }
+.fold + .fold { border-top: 1px solid var(--line); }
+.fold > summary, .fold.flat { display: flex; align-items: baseline; gap: 10px; padding: 9px 2px; cursor: pointer; list-style: none; min-width: 0; }
+.fold.flat { cursor: default; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary .lbl, .fold.flat .lbl { flex: none; margin: 0; }
+.fold .pv { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--t-s); }
+.fold[open] > summary .pv { visibility: hidden; }
+.fold > summary::after { content: ""; flex: none; align-self: center; width: 6px; height: 6px; margin: 0 4px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform .12s; }
+.fold[open] > summary::after { transform: rotate(45deg); }
+.fold > summary:hover .lbl, .fold > summary:hover .turn-when { color: var(--ink); }
+.fold > .md { padding: 0 2px 12px 22px; }
+.story { padding: 0 2px 12px 22px; }
+.turn-when { flex: none; color: var(--muted); font-size: var(--t-s); font-weight: 600; }
+.story > .turn-when { margin-bottom: 10px; }
+.new-tag { margin-left: 8px; color: var(--accent); }
+.fold.turn > .timeline { margin: 4px 0 14px; }
 .timeline { list-style: none; margin: 0; padding: 0 0 0 32px; position: relative; display: flex; flex-direction: column; gap: 16px; }
 .timeline::before { content: ""; position: absolute; left: 14px; top: 8px; bottom: 8px; width: 1px; background: var(--line); }
 .ev { position: relative; overflow-wrap: anywhere; }
@@ -202,16 +220,9 @@ textarea:focus, input[type="text"]:focus, select:focus { outline: none; border-c
 .ev.mark .ev-what { font-weight: 500; color: var(--muted); }
 .ev.mark .btn.before { height: auto; font-size: var(--t-s); font-weight: 600; }
 .ev.mark .was-text { flex-basis: 100%; font-size: var(--t-m); }
-.plan-fold > summary { cursor: pointer; width: max-content; font-size: var(--t-s); color: var(--muted); }
-.plan-fold > summary:hover { color: var(--ink); }
-.plan-fold[open] > summary { margin-bottom: 4px; }
 .ev.fresh .ev-what { color: var(--accent); }
 .ev.fresh .ev-ico { box-shadow: 0 0 0 3px var(--accent-soft); }
-.ev-divider { display: flex; align-items: center; gap: 10px; margin-left: -32px; font-size: var(--t-s); font-weight: 600; color: var(--accent); }
-.ev-divider::after { content: ""; flex: 1; height: 1px; background: var(--accent); opacity: .5; }
 .card-foot { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
-details.planned > summary { cursor: pointer; }
-details.planned > .md { color: var(--muted); margin-top: 4px; }
 table.mini { border-collapse: collapse; font-size: var(--t-s); }
 table.mini td, table.mini th { padding: 3px 14px 3px 0; text-align: right; }
 table.mini th { font-weight: 600; color: var(--muted); }
@@ -220,7 +231,6 @@ table.mini td:first-child, table.mini th:first-child { text-align: left; }
 
 /* What changed, in the conversation (changes.js): added words on indigo,
    removed words struck through, the text before a rewrite under Before. */
-.change-tag { margin-left: 8px; color: var(--accent); }
 ins.now { text-decoration: none; background: var(--accent-soft); border-radius: 2px; box-shadow: 0 0 0 1px var(--accent-soft); }
 del.was { color: var(--muted); text-decoration: line-through; }
 .was-text { margin-top: 6px; padding-left: 10px; border-left: 2px solid var(--line); color: var(--muted); }

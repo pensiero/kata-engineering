@@ -20,6 +20,7 @@ details.item[open] { background: var(--paper); border-radius: var(--radius); }
 details.item[open] > summary:hover { background: transparent; }
 details.item .detail { padding: 4px 12px 16px 33px; }
 details.item .detail textarea, details.item .card { background: var(--surface); }
+details.item .card { border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 14px 16px 6px; }
 .newbox { margin-top: 32px; }
 .newbox p { color: var(--muted); font-size: var(--t-s); margin: 4px 0 8px; }
 .outbox { position: sticky; bottom: 16px; margin-top: 28px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
@@ -62,7 +63,7 @@ const UNREAD = "unread";   // the other filter: what an agent changed since the 
 const FILTERS = [[NEEDS, "Needs you"], [UNREAD, "Unread"]];
 const STAGES = [["draft", "Draft"], ["todo", "To do"], ["doing", "In progress"], ["archive", "Archive"]];
 const closed = (it) => it.status === "done" || it.status === "dropped";
-// needsYou, askOf, timeline: changes.js, shared with the hub.
+// needsYou, askOf, card: changes.js, shared with the hub.
 const stageOf = (it) => closed(it) ? "archive" : it.status;
 const inTab = (it, k) => k === NEEDS ? needsYou(it) : k === UNREAD ? unseen(it) : stageOf(it) === k;
 /* An item read while Unread is open stays listed there, no longer bold,
@@ -157,7 +158,6 @@ const el = (tag, attrs = {}, ...kids) => {
   for (const c of kids.flat()) if (c != null && c !== false) n.append(c.nodeType ? c : document.createTextNode(c));
   return n;
 };
-const when = (iso) => { const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }); };
 const items = () => (state && state.items) || [];
 /* What the owner wrote for an item of theirs, as `tracker.py said` gives it:
    the title, then the context. Compared with spaces evened out, as the title
@@ -165,9 +165,6 @@ const items = () => (state && state.items) || [];
 const said = (it) => { const t = (it.title || "").trim(), c = (it.context || "").trim();
   return !c ? t : c === t || c.startsWith(t + "\n") || t.endsWith("…") && c.startsWith(t.slice(0, -1)) ? c : t + "\n\n" + c; };
 const even = (s) => s.replace(/\s+/g, " ").trim();
-/* An item's context without its title said again: items the owner added
-   before the two were split carry the first line in both. */
-const contextOf = (it) => { const t = (it.title || "").trim(), c = (it.context || "").trim(); return c === t ? "" : c.startsWith(t + "\n") ? c.slice(t.length).trim() : c; };
 const newParts = () => ((drafts[NEW] || {}).text || "").split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 /* A reply the agent saved with a secret taken out ("redacted": true) still
    matches its draft, everywhere but the "[redacted…]" mark, so the draft
@@ -285,33 +282,14 @@ function showItem(id) {
   location.hash = encodeURIComponent(id);
 }
 
-/* A card: what the task is now (what is wanted, the plan, or once closed what
-   was done), framed and never marked, then the conversation, the timeline of
-   what happened, the card's changes included, from "New since you last read"
-   when an agent changed it since the owner last opened it; then the reply box. */
+/* An item opened: its card (changes.js, shared with the hub), then the reply
+   box, unless the card holds it under its question. */
 function detail(it) {
-  const ch = changesOf(it);
-  const part = cardPart;
-  const thread = timeline(it, ch, { when });
-  const table = it.table && it.table.length ? el("div", { class: "tw part" }, el("table", { class: "mini" },
-    el("tr", {}, ...it.table[0].map((c) => el("th", {}, String(c)))),
-    ...it.table.slice(1).map((r) => el("tr", {}, ...r.map((c) => el("td", {}, String(c))))))) : null;
+  const box = it.for === "me" && it.fresh ? null : replyBox(it), asks = needsYou(it) && it.for !== "me";
   return el("div", { class: "detail" },
-    el("div", { class: "card" },
-    part("Context", contextOf(it)),
-    docLink(it), table,
-    closed(it) ? part(it.status === "dropped" ? "Why not" : "What was done", it.outcome) : part("Plan", it.plan),
-    !closed(it) ? part("Progress", it.outcome) : null,
-    closed(it) && it.plan ? planFolded(it.plan) : null,
-    (it.refs || []).length ? el("p", { class: "refs part" }, partIcon("refs"), it.refs.join(", ")) : null,
-    (it.blocked_by || []).length ? part("Waits for", it.blocked_by.join(", ")) : null),
-    thread ? el("div", { class: "conversation" }, el("div", { class: "card-head" }, "Conversation"), thread) : null,
-    it.for === "me" && it.fresh ? null : replyBox(it),
-    cardFoot(it));
+    card(it, changesOf(it), { doc: docLink(it), answer: asks ? box : null }),
+    asks ? null : box, cardFoot(it));
 }
-
-/* Once an item is closed, its plan stays under what was done, folded. */
-const planFolded = (plan) => el("details", { class: "part planned" }, partLabel("The plan", "summary"), markdown(plan, "text"));
 
 /* Opening an item's card reads it. */
 function itemEl(it) {

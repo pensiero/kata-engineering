@@ -9,7 +9,7 @@ import os
 import re
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import tracker
@@ -833,6 +833,29 @@ class Conversation(unittest.TestCase):
         tracker.mark_card(t)
         self.assertEqual(tracker.mark(it), before, "marks are not news of their own: the card is")
         self.assertEqual(tracker.snapshot(it)["marks"], sum(1 for m in it["thread"] if tracker.is_mark(m)))
+
+    def test_a_plan_is_not_rewritten_as_its_item_closes(self):
+        t = sample()
+        it = t["items"][0]
+        it["status"], it["plan"] = "doing", "Do A."
+        tracker.mark_card(t)
+        it["plan"] = "Do A, then B."
+        self.assertEqual(tracker.plans_rewritten(t), [], "while it is open, a plan may change")
+        it["status"], it["outcome"] = "done", "Did B only."
+        self.assertIn("T1 closes with its plan rewritten", " ".join(tracker.plans_rewritten(t)))
+        it["plan"] = "Do A."
+        self.assertEqual(tracker.plans_rewritten(t), [])
+        tracker.mark_card(t)
+        it["plan"] = "Do C."
+        self.assertEqual(tracker.plans_rewritten(t), [], "only the build that closes it")
+
+    def test_an_agents_entry_is_dated_by_the_file_not_by_the_agent(self):
+        day = datetime(2026, 12, 15, 12, 0, tzinfo=timezone.utc)
+        entries = [{"by": "agent", "text": "No time."}, {"by": "agent", "at": "2026-12-15T13:10:00Z", "text": "A guess."},
+                   {"by": "agent", "at": "2026-12-15T11:00:00Z", "text": "Before."}, {"by": "owner", "at": "2026-12-15T13:00:00Z", "text": "Theirs."}]
+        t = tracker.date_entries({"items": [{"id": "A", "thread": entries}]}, day.timestamp())
+        self.assertEqual([m["at"] for m in t["items"][0]["thread"]],
+                         ["2026-12-15T12:00:00+00:00"] * 2 + ["2026-12-15T11:00:00Z", "2026-12-15T13:00:00Z"])
 
     def test_the_owners_own_words_are_not_marked_while_they_may_rewrite_them(self):
         t = sample()

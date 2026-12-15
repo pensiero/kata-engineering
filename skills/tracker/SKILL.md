@@ -22,7 +22,8 @@ Each item is a **card** and a **conversation**:
   out, with the evidence), `did` (a step that landed, with its commit) or
   `decided` (what was settled), and may end with `ask`: the one-line question
   for the owner. The item *Needs you* while your question is the last word.
-  Give each entry `"session"`: your `$CLAUDE_CODE_SESSION_ID`.
+  Give each entry
+  `"session"`: your `$CLAUDE_CODE_SESSION_ID`, and no `at`: `build` dates it.
 - `notes` are for the next agent and shown on no page: where unfinished work
   stands, what was tried and dropped and why, where to look, which sessions
   hold more. Terse, rewritten in place. Read them before working an item.
@@ -59,7 +60,8 @@ a built page, or the template for one project.
    numbers, Markdown in every text (a list for a list, `code` for a file).
    Follow the project's privacy rules: if any item is private, the whole
    tracker stays out of git.
-6. **Close with what happened**: `done` with `outcome` and `refs`; `dropped`
+6. **Close with what happened**: `done` with `outcome` and `refs`, the plan left
+   as it was (what went differently is part of the outcome); `dropped`
    with the reason, and only with the owner's agreement.
 7. **Stays local.** Never publish a tracker or its page.
 8. **Commit the tracker and its page with the work** they record.

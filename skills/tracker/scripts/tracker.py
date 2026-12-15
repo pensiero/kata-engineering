@@ -86,7 +86,26 @@ def now_iso():
 
 def load(path):
     with open(path, encoding="utf-8") as f:
-        return up_to_date(json.load(f))
+        return up_to_date(date_entries(json.load(f), os.fstat(f.fileno()).st_mtime))
+
+
+def date_entries(t, written):
+    """The time of an agent's entry is when the file was last written
+    (`written`), not a time the agent wrote, which is a guess: an entry with
+    none gets it, and so does one later than that, which cannot be."""
+    items = t.get("items") if isinstance(t, dict) else None
+    at = datetime.fromtimestamp(written, timezone.utc).replace(microsecond=0)
+    for it in items if isinstance(items, list) else []:
+        for m in (it.get("thread") or []) if isinstance(it, dict) and isinstance(it.get("thread"), list) else []:
+            if not isinstance(m, dict) or m.get("by") != "agent" or is_mark(m):
+                continue
+            try:
+                late = datetime.fromisoformat(str(m.get("at") or "").replace("Z", "+00:00")) > at + timedelta(minutes=1)
+            except (ValueError, TypeError):   # not a time, or one with no zone: left as it is
+                late = False
+            if late or not m.get("at"):
+                m["at"] = at.isoformat()
+    return t
 
 
 def up_to_date(t):
@@ -362,6 +381,18 @@ def card_values(it):
             "context": "" if mine else text("context"), "plan": text("plan"), "doc": text("doc"),
             "blocked_by": ", ".join(str(b) for b in it.get("blocked_by") or []),
             "for": "me" if it.get("for") == "me" else "", "outcome": text("outcome")}
+
+
+def plans_rewritten(t):
+    """Plans an agent rewrote in the same build that closes their item. What
+    was planned stays; what went differently is part of what was done."""
+    out = []
+    for it in t["items"]:
+        last = lambda k: next((m[k] for m in reversed(it.get("thread") or []) if is_mark(m) and isinstance(m.get(k), str)), None)
+        if it["status"] in CLOSED and last("status") not in (None, *CLOSED) and last("plan") and last("plan") != card_values(it)["plan"]:
+            out.append(f"{it['id']} closes with its plan rewritten. Put the plan back as it was (its last 'plan' mark) "
+                       "and say what went differently in 'outcome'.")
+    return out
 
 
 def mark_card(t, by="agent"):
@@ -1289,7 +1320,7 @@ def main(argv=None):
     t = load(args.path)
     issues = problems(t)
     if args.cmd in ("check", "build") and not issues:
-        issues = doc_problems(t, args.path)
+        issues = doc_problems(t, args.path) + plans_rewritten(t)
     if args.cmd == "check" or issues:
         for msg in issues:
             print(f"- {msg}", file=sys.stderr)

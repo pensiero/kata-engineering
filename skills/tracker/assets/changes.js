@@ -1,11 +1,12 @@
-/* A card and its conversation, shared by every tracker's page (inlined by
-   `tracker.py build`) and the Kata hub (served as-is). The card says what is
-   true now and is never marked. The conversation says what happened, every
-   change to the card included: a field written is shown in full (folded
-   while the card still says it), a field changed shows only what changed.
-   Both keep what each card showed when it was last opened (its snapshot, as
-   `tracker.py snapshot` makes it): the events after it are new, under "New
-   since you last read". Uses window.markdown (markdown.js). */
+/* A card, shared by every tracker's page (inlined by `tracker.py build`) and
+   the Kata hub (served as-is). It opens on the one thing that matters now: the
+   owner's words on a to-do, the question when it needs them, the last step
+   while it is worked on, what was done once it is over. The rest is one line
+   each, opened when wanted; the last is the story, told in turns: something
+   the owner said and all that came of it. Both pages keep what each card
+   showed when it was last opened (its snapshot, as `tracker.py snapshot`
+   makes it): the turns that hold anything after it are new, and open. Uses
+   window.markdown (markdown.js). */
 (function () {
   "use strict";
 
@@ -171,7 +172,7 @@
 
   // ------------------------------------------------------------ a card's parts
 
-  const PART_ICON = { Context: "context", Plan: "plan", "The plan": "plan", "Plan document": "doc", "What was done": "done",
+  const PART_ICON = { Context: "context", "You asked": "context", "Yours to do": "you", Plan: "plan", "Plan document": "doc", "What was done": "done",
     "Why not": "dropped", Progress: "progress", "Waits for": "waits" };
   /* A part's label, with its icon. */
   window.partLabel = function (label, tag) {
@@ -181,27 +182,17 @@
     return n;
   };
 
-  /* One part of a card: its label, then its text as Markdown. Null when it has nothing to show. */
-  window.cardPart = function (label, text, cls) {
-    if (blank(text)) return null;
-    const part = el("div", "part" + (cls ? " " + cls : ""));
-    part.append(window.partLabel(label), window.markdown(text, "text"));
-    return part;
-  };
+  // ------------------------------------------------------------ the story
 
-  // ------------------------------------------------------------ the conversation
-
-  /* The conversation is a timeline: every event says one thing, and its
-     heading says what kind of thing that is (You, Agent found, Agent asks,
-     Agent did, Started, Agent changed the plan…), so it is known before it is
-     read. An agent's entry that ends with a question is two events: what it
-     says, then what it asks. A mark is the card changing, one field each, by
-     one rule: a field written is shown in full, folded while the card still
-     says it; a field changed shows only what changed, the whole a click away.
-     The status, the title and the context were there when the item began:
-     their first mark draws nothing. A mark `base` records a card from before
-     its fields were marked and draws nothing either. Done (or Not doing) ends
-     the work and says what was done in the same event: whatever else the card
+  /* Every event of the story says one thing, and its heading says what kind
+     of thing that is, so it is known before it is read. An agent's entry that
+     ends with a question is two events: what it says, then what it asks. A
+     mark is the card changing, one field each, by one rule: a field written is
+     shown in full, unless the card still says it; a field changed shows only
+     what changed, the whole a click away. The status, the title and the
+     context were there when the item began: their first mark draws nothing. A
+     mark `base` records a card from before its fields were marked and draws
+     nothing either. Done (or Not doing) ends the work: whatever else the card
      changed as it closed is drawn before it (`closing`). */
   const SAYS = { found: "Agent found", decided: "Agent decided", did: "Agent did" };
   const ASKS = { decision: "Agent asks you to decide", check: "Agent asks you to check" };   // else "Agent asks"
@@ -220,15 +211,8 @@
     return [before, old];
   }
 
-  /* What the card still says, folded: it is not read twice. */
-  function folded(body) {
-    const fold = el("details", "plan-fold");
-    fold.append(el("summary", "", "As on the card"), body);
-    return fold;
-  }
-
-  /* A text field of the card as an event. Written: in full, folded while it
-     is still what the card says. Changed: only the lines that changed, their
+  /* A text field of the card as an event. Written: in full, or only
+     the heading while it is still what the card says. Changed: only the lines that changed, their
      words marked, the whole one click away; when the two are too far apart
      for marks to help, the new text whole and the old under Before. Emptied:
      the old text under Before. `card` is what the card says now. */
@@ -237,7 +221,7 @@
     if (!text) { const ev = { head: heads.removed, ico, cls: "agent card-change" }; ev.body = was ? beforeButton(was) : []; return ev; }
     const body = window.markdown(text, "text");
     if (!was) {
-      return { head: heads.wrote, ico, cls: "agent card-change", body: [text === card ? folded(body) : body] };
+      return { head: heads.wrote, ico, cls: "agent card-change", body: text === card ? [] : [body] };
     }
     const ev = { head: heads.changed, ico, cls: "agent card-change" };
     if (!markWords(body, window.markdown(was, "text"))) { ev.body = [body, ...beforeButton(was)]; return ev; }
@@ -273,12 +257,15 @@
     return !!it.created && String(m.at).slice(0, 10) > it.created;
   }
 
-  /* The events one entry of `it` makes: [{ head, cls, body }]; none for a mark that records the card as it began. */
-  window.eventsOf = function (it, m) {
+  /* The events one entry of `it` makes: [{ head, ico, cls, body }]; none for a
+     mark that records the card as it began. `prior`, for a mark that stands
+     for several in a row, is the field before the first of them. */
+  function eventsOf(it, m, prior) {
     const thread = it.thread || [];
     if (isMark(m)) {
       const k = markOf(m), same = thread.filter((x) => isMark(x) && markOf(x) === k), at = same.indexOf(m);
-      const now = m[k], was = at > 0 ? same[at - 1][k] : null;
+      const now = m[k], was = prior !== undefined ? prior : at > 0 ? same[at - 1][k] : null;
+      if (k !== "status" && was === now) return [];
       if (m.base || (at < 1 && ["status", "title", "context", "context_sha"].includes(k))) return [];
       const who = m.by === "owner" ? "You" : "Agent";
       const card = (f) => String(it[f] || "").trim();
@@ -313,7 +300,7 @@
       out.push({ head: open ? ASKS[it.kind] || "Agent asks" : "Agent asked", ico: "asks", cls: "asks" + (open ? " open" : ""), body: [window.markdown(m.ask, "text")] });
     }
     return out;
-  };
+  }
 
   /* The marks one build added as it closed `it`, from the status mark at `n`:
      { before: the other fields', outcome: the one holding what was done }, as
@@ -330,58 +317,223 @@
     return g;
   }
 
-  /* One event: its icon on the rail, its heading and when, then what it says. */
-  window.eventNode = function (ev, at, fresh) {
+  const dated = (iso) => { const d = new Date(iso); return isNaN(d) ? null : d; };
+  const dayOf = (d) => d.toLocaleDateString(undefined, { day: "numeric", month: "short", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) });
+  const timeOf = (d) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  /* From the first to the last of some entries: "15 Dec, 12:45 – 12:48", or the two days. */
+  function span(entries, days) {
+    const ds = entries.map((m) => dated(m.at)).filter(Boolean).sort((a, b) => a - b);
+    if (!ds.length) return "";
+    const a = ds[0], b = ds[ds.length - 1];
+    if (dayOf(a) !== dayOf(b)) return dayOf(a) + " – " + dayOf(b);
+    return dayOf(a) + (days ? "" : ", " + timeOf(a) + (timeOf(a) === timeOf(b) ? "" : " – " + timeOf(b)));
+  }
+  /* In a turn, or at the top of a card, who it is goes without saying: "Agent found" is "Found". */
+  const brief = (head) => head === "Agent" ? "Said" : head.replace(/^Agent (.)/, (_, c) => c.toUpperCase());
+  /* The first line of a text, plain, for the line that stands for it. */
+  function firstLine(text) {
+    const b = window.markdown(text, "text").firstElementChild;
+    return b ? (b.querySelector("li") || b).textContent.trim().split("\n")[0].slice(0, 200) : "";
+  }
+
+  /* One event: its icon on the rail, its heading, then what it says. */
+  function eventNode(ev, at, fresh) {
     const li = el("li", "ev " + ev.cls + (fresh ? " fresh" : ""));
-    const head = el("div", "ev-head");
-    head.append(el("span", "ev-what", ev.head), el("span", "ev-when", at));
-    if (fresh) head.append(el("span", "change-tag", "New"));
+    const head = el("div", "ev-head"), what = el("span", "ev-what", brief(ev.head)), d = dated(at);
+    if (d) what.title = dayOf(d) + ", " + timeOf(d);
+    head.append(what);
+    if (ev.note) head.append(el("span", "ev-when", ev.note));
     if (ev.ico) { const i = el("span", "ev-ico"); i.append(window.partIcon(ev.ico)); li.append(i); }
     li.append(head, ...(ev.body || []));
     return li;
-  };
+  }
 
-  /* The whole conversation of `it`, drawn against the card's changes `ch`:
-     a line "New since you last read" before the first event the owner has not
-     seen. `opts.when` formats a time; `opts.replace(m, n)` may draw an entry
-     another way (a reply being rewritten); `opts.decorate(m, n, li)` adds to
-     an entry's first event (tools on a reply). */
-  window.timeline = function (it, ch, opts) {
-    const list = el("ol", "timeline"), thread = it.thread || [];
-    let divided = false;
-    const drawn = new Set();
-    /* A plan recorded just after the question about it (before build put it
-       first): drawn before the question, which asks to approve it. */
-    const planAfter = (m, n) => {
-      if (!m.ask || m.by === "owner") return -1;
-      for (let j = n + 1; j < thread.length && isMark(thread[j]); j++)
-        if (markOf(thread[j]) === "plan" && Math.abs(Date.parse(thread[j].at) - Date.parse(m.at)) <= 10 * 60e3) return j;
-      return -1;
-    };
+  /* The thread's indexes, a list per turn: one starts where the owner speaks after anything else. */
+  function turnsOf(thread) {
+    const turns = [];
+    let spoke = "agent";
     thread.forEach((m, n) => {
-      if (!m || drawn.has(n)) return;
-      const end = closing(thread, n), group = end ? [n, ...end.before, ...(end.outcome < 0 ? [] : [end.outcome])] : [n];
-      const fresh = !!ch && group.some((g) => ch.fresh(thread[g]));
-      const swap = opts.replace && opts.replace(m, n);
-      const draw = (x) => window.eventsOf(it, x).map((ev) => window.eventNode(ev, opts.when(x.at), !!ch && ch.fresh(x)));
-      let nodes = swap ? [swap] : draw(m);
-      const j = swap ? -1 : planAfter(m, n);
-      if (end) {
-        group.forEach((g) => drawn.add(g));
-        const ev = window.eventsOf(it, m)[0], text = end.outcome < 0 ? "" : thread[end.outcome].outcome;
-        if (ev && text) {
-          const body = window.markdown(text, "text");
-          Object.assign(ev, { cls: "moved " + m.status, body: [text === String(it.outcome || "").trim() ? folded(body) : body] });
-        }
-        nodes = [...end.before.flatMap((g) => draw(thread[g])), ...(ev ? [window.eventNode(ev, opts.when(m.at), fresh)] : [])];
-      }
-      if (j >= 0) { drawn.add(j); nodes = [...nodes.slice(0, -1), ...draw(thread[j]), nodes[nodes.length - 1]]; }
-      if (!nodes.length) return;
-      if (fresh && !divided) { divided = true; list.append(el("li", "ev-divider", "New since you last read")); }
-      if (opts.decorate) opts.decorate(m, n, nodes[0]);
-      list.append(...nodes);
+      if (!m) return;
+      const says = isMark(m) ? "" : m.by;
+      if (!turns.length || (says === "owner" && spoke !== "owner")) turns.push([]);
+      if (says) spoke = says;
+      turns[turns.length - 1].push(n);
     });
-    return list.children.length ? list : null;
+    return turns;
+  }
+
+  /* One turn drawn: { nodes, heads, entries, quote, fresh, toRead }. `above`
+     is the entry the top of the card already shows: here it is its heading
+     only. `toRead` says there is something in it, new when the card was read
+     before, that the top does not show. */
+  function drawTurn(it, at, ch, above, opts) {
+    const thread = it.thread, t = { nodes: [], heads: [], entries: [], quote: "", fresh: false, toRead: false };
+    /* A field changed more than once in a turn is drawn once, as it ended up. */
+    const prior = new Map(), skip = new Set(), last = {};
+    for (const n of at) {
+      const m = thread[n];
+      if (!isMark(m) || m.base) continue;
+      const k = markOf(m);
+      if (k === "status" || k === "context_sha") continue;
+      if (k in last) {
+        const p = last[k], before = prior.has(p) ? prior.get(p) : undefined;
+        const all = thread.filter((x) => isMark(x) && markOf(x) === k), first = all[0] === thread[p];
+        prior.set(n, before !== undefined ? before
+          : !first ? all[all.indexOf(thread[p]) - 1][k]
+          : k === "title" || k === "context" || (k === "plan" && backfilled(it, thread[p])) ? thread[p][k] : null);
+        skip.add(p);
+      }
+      last[k] = n;
+    }
+    const drawn = new Set(skip);
+    const add = (n, evs) => {
+      const m = thread[n], fresh = !!ch && ch.fresh(m), nodes = evs.map((ev) => eventNode(ev, m.at, fresh));
+      if (!nodes.length) return nodes;
+      t.entries.push(m); t.heads.push(...evs.filter((ev) => ev.cls !== "owner").map((ev) => brief(ev.head)));
+      if (fresh) t.fresh = true;
+      if (m.by !== "owner" && (ch ? fresh : true) && evs.some((ev) => (ev.body || []).length)) t.toRead = true;
+      return nodes;
+    };
+    const events = (n) => {
+      const m = thread[n], evs = eventsOf(it, m, prior.get(n));
+      if (m !== above || !evs.length) return evs;
+      return [{ ...evs[evs.length - 1], body: [], note: "at the top" }];
+    };
+    for (const n of at) {
+      const m = thread[n];
+      if (drawn.has(n)) continue;
+      drawn.add(n);
+      const swap = opts.replace && opts.replace(m, n);
+      if (swap) { t.nodes.push(swap); continue; }
+      const end = closing(thread, n);
+      if (end) {
+        for (const g of end.before) if (!drawn.has(g)) { drawn.add(g); t.nodes.push(...add(g, events(g))); }
+        const evs = eventsOf(it, m), text = end.outcome < 0 ? "" : thread[end.outcome].outcome;
+        if (end.outcome >= 0) drawn.add(end.outcome);
+        if (evs[0] && text && text !== String(it.outcome || "").trim()) Object.assign(evs[0], { cls: "moved " + m.status, body: [window.markdown(text, "text")] });
+        t.nodes.push(...add(n, evs));
+        continue;
+      }
+      /* A plan written with a question is drawn before it: it is what the owner is asked to approve. */
+      let plan = -1;
+      if (m.ask && m.by !== "owner")
+        for (let j = n + 1; j < thread.length && isMark(thread[j]); j++)
+          if (markOf(thread[j]) === "plan" && !drawn.has(j) && Math.abs(Date.parse(thread[j].at) - Date.parse(m.at)) <= 10 * 60e3) { plan = j; break; }
+      const evs = events(n);
+      if (plan >= 0) {
+        drawn.add(plan);
+        t.nodes.push(...add(n, evs.slice(0, -1)), ...add(plan, events(plan)), ...add(n, evs.slice(-1)));
+        continue;
+      }
+      const nodes = add(n, evs);
+      if (m.by === "owner" && !isMark(m) && m.text && !t.quote) t.quote = firstLine(m.text);
+      if (nodes.length && opts.decorate) opts.decorate(m, n, nodes[0]);
+      t.nodes.push(...nodes);
+    }
+    return t;
+  }
+
+  // ------------------------------------------------------------ the card
+
+  /* One line that opens: its label, then the first words of what it holds. */
+  function fold(key, label, preview, body, open, opts) {
+    const d = el("details", "fold"), s = el("summary"), rows = opts.rows || {};
+    s.append(label, el("span", "pv", preview));
+    d.open = key in rows ? rows[key] : open;
+    s.addEventListener("click", () => { rows[key] = !d.open; });   // the owner's choice, kept while the card is drawn again
+    d.append(s, ...body);
+    return d;
+  }
+
+  /* The story of `it` as the card's last line, or null when nothing happened yet. */
+  function story(it, ch, above, opts) {
+    const turns = turnsOf(it.thread || []).map((at) => drawTurn(it, at, ch, above, opts)).filter((t) => t.nodes.length);
+    if (!turns.length) return null;
+    const said_ = talk(it), over = it.status === "done" || it.status === "dropped";
+    const lastTurn = turns[turns.length - 1], anyFresh = turns.some((t) => t.fresh);
+    /* Open by itself when it holds what the top does not say: something new,
+       what came before a question, or the owner's own last word. */
+    const open = ch ? turns.some((t) => t.fresh && t.toRead) : window.needsYou(it) && !!window.askOf(it) && lastTurn.toRead;
+    const waiting = !over && said_.length > 0 && said_[said_.length - 1].by === "owner";
+    const list = (t) => { const ol = el("ol", "timeline"); ol.append(...t.nodes); return ol; };
+    const sum = (t) => [t.quote && "“" + (t.quote.length > 70 ? t.quote.slice(0, 69).trimEnd() + "…" : t.quote) + "”", ...new Set(t.heads)].filter(Boolean).join(" · ");
+    const label = el("div", "lbl"); label.append(window.partIcon("agent"), "Story");
+    const body = turns.length === 1 ? [el("div", "turn-when", span(lastTurn.entries)), list(lastTurn)]
+      : turns.map((t, i) => {
+        const when = el("span", "turn-when", span(t.entries));
+        if (t.fresh) when.append(el("span", "new-tag", "New"));
+        const f = fold("turn" + i, when, sum(t), [list(t)], anyFresh ? t.fresh : t === lastTurn, opts);
+        f.classList.add("turn");
+        return f;
+      });
+    const box = el("div", "story"); box.append(...body);
+    const all = turns.flatMap((t) => t.entries);
+    return fold("story", label, turns.length === 1 ? span(all, true) + " · " + sum(lastTurn) : turns.length + " turns, " + span(all, true), [box], open || waiting, opts);
+  }
+
+  /* An item's context without its title said again: items the owner added
+     before the two were split carry the first line in both. */
+  window.contextOf = (it) => { const t = (it.title || "").trim(), c = (it.context || "").trim(); return c === t ? "" : c.startsWith(t + "\n") ? c.slice(t.length).trim() : c; };
+  /* Whether the owner wrote the item, so its context is their own words. */
+  const ownersOwn = (it) => /^new-\d+$/.test(it.id) || ((it.thread || [])[0] || {}).by === "owner";
+
+  /* The whole card of `it`, drawn against what changed since it was last read
+     (`ch`, from cardChanges). `opts`: `doc`, the link to its plan document;
+     `answer`, the reply box, set under the question that waits on it;
+     `editing`, when the owner is rewriting the item, its text left out;
+     `rows`, an object that keeps which lines the owner opened; `replace(m, n)`
+     may draw an entry another way (a reply being rewritten); `decorate(m, n,
+     li)` adds to an entry's first event (tools on a reply). */
+  window.card = function (it, ch, opts) {
+    opts = opts || {};
+    const box = el("div", "card"), over = it.status === "done" || it.status === "dropped";
+    const context = opts.editing ? "" : window.contextOf(it), mine = ownersOwn(it) ? "You asked" : "Context";
+    const question = window.askOf(it) && window.needsYou(it) && it.for !== "me";
+    const step = it.status === "doing" ? agentEntries(it).filter((m) => m.text).pop() : null;
+    let above = null, used = "";
+    const now = el("div", "lead");
+    const top = (label, text, cls) => {
+      now.append(typeof label === "string" ? window.partLabel(label) : label);
+      if (cls) now.classList.add(cls);
+      if (text) now.append(window.markdown(text, "text"));
+    };
+    const withIcon = (ico, text) => { const n = el("div", "lbl"); n.append(window.partIcon(ico), text); return n; };
+    if (over && it.outcome) { used = "outcome"; top(it.status === "dropped" ? "Why not" : "What was done", it.outcome, it.status); }
+    else if (question) {
+      above = agentEntries(it).pop();
+      top(withIcon("asks", ASKS[it.kind] || "Agent asks"), "", "asking");
+      const q = window.markdown(above.ask, "text"); q.classList.add("q");
+      now.append(q);
+      if (above.text) now.append(window.markdown(above.text, "text"));
+      if (opts.answer) now.append(opts.answer);
+    }
+    else if (it.for === "me" && !over && context) { used = "context"; top("Yours to do", context, "asking"); }
+    else if (step) {
+      above = step;
+      const d = dated(step.at);
+      top(withIcon(SAYS[step.label] ? step.label : "agent", (SAYS[step.label] || "Agent") + (d ? ", " + dayOf(d) + " " + timeOf(d) : "")), step.text);
+    }
+    else if (context) { used = "context"; top(mine, context); }
+    else if (it.plan) { used = "plan"; top("Plan", it.plan); }
+    const refs = (it.refs || []).length ? el("p", "refs") : null;
+    if (refs) refs.append(window.partIcon("refs"), it.refs.join(", "));
+    if (refs && used === "outcome") now.append(refs);
+    if (now.children.length) box.append(now);
+
+    const line = (key, label, text, open) => text && used !== key ? fold(key, window.partLabel(label), firstLine(text), [window.markdown(text, "text")], open, opts) : null;
+    const plan = line("plan", "Plan", String(it.plan || "").trim(), !over), asked = line("context", mine, context, false);
+    let table = null;
+    if (it.table && it.table.length) {
+      table = el("div", "tw");
+      const t = el("table", "mini");
+      it.table.forEach((r, i) => { const tr = el("tr"); tr.append(...r.map((c) => el(i ? "td" : "th", "", String(c)))); t.append(tr); });
+      table.append(t);
+    }
+    const waits = (it.blocked_by || []).length ? el("div", "fold flat") : null;
+    if (waits) waits.append(window.partLabel("Waits for"), el("span", "", it.blocked_by.join(", ")));
+    box.append(...[table, opts.doc, ...(over ? [asked, plan] : [plan, line("outcome", "Progress", it.outcome, true), asked]), waits,
+      refs && used !== "outcome" ? refs : null, story(it, ch, above, opts)].filter(Boolean));
+    return box;
   };
 
 })();

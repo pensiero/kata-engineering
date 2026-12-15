@@ -67,7 +67,7 @@ true, and what they used to say is in the conversation.
 | `fresh` | | On an item the owner added, until an agent first works it; while set, the owner may rewrite or delete it. |
 | `unread` | | The owner wrote something no agent has processed: a new item, a promoted draft, a reply, a reopening. The agent clears it. |
 | `context` | | What is wanted. On the owner's items, their own words (their first line is the title until the agent gives a better one, then it opens the context). |
-| `plan` | | What will be done. For a decision, the recommendation and its reasons. |
+| `plan` | | What will be done. Not rewritten as the item closes (`build` refuses): what went differently goes in `outcome`. For a decision, the recommendation and its reasons. |
 | `doc` | | A plan document this item is part of (below). |
 | `outcome` | when closed | What was done and where, or why not. On an open item, progress on a long-running one. |
 | `refs` | | Where the outcome lives: commits, files, PRs. Plain text. |
@@ -94,12 +94,12 @@ true, and what they used to say is in the conversation.
 
 | Field | Meaning |
 |---|---|
-| `by`, `at` | `owner` or `agent`; a full ISO timestamp. |
+| `by`, `at` | `owner` or `agent`; a full ISO timestamp. On an agent's entry leave `at` out: `build` writes it, from when the file was saved. |
 | `text` | What was said, in Markdown. The owner's entries are added by `tracker.py reply` or the hub. A secret in an owner's reply is replaced by `[redacted: where it went]`, with `"redacted": true`, and the secret goes where the project keeps secrets. |
 | `label` | On an agent's entry: `found` (what it found out, with the evidence), `did` (a step that landed, with its commit) or `decided` (what was settled, when the owner's words alone do not say it). |
 | `session` | On an agent's entry: the id of the session that wrote it (`$CLAUDE_CODE_SESSION_ID`), whose transcript a later agent may read. Transcripts stay on the machine that ran them, for 30 days. |
 | `ask` | On an agent's entry: the question for the owner, one line, its reasons in the entry or the plan. While it is the last thing said, the item **needs the owner**; their reply answers it. |
-| a mark: `status`, `title`, `context`, `plan`, `doc`, `blocked_by`, `for` or `outcome` | Added by `build`, never by hand: one field of the card as it became, `by` the owner when their action changed it. The pages show it as an event in the conversation: a field written in full, a field changed as only what changed. When an item closes, its other changes come first, then its `status`, then its `outcome`, drawn as one event, *Done*. A mark with `base` records a card as it stood when its file became schema 6, and shows nothing; `context_sha` is schema 5's. |
+| a mark: `status`, `title`, `context`, `plan`, `doc`, `blocked_by`, `for` or `outcome` | Added by `build`, never by hand: one field of the card as it became, `by` the owner when their action changed it. The pages show it as an event in the conversation: a field written in full, a field changed as only what changed. When an item closes, its other changes come first, then its `status`, then its `outcome`, drawn as one event, *Done*. The pages tell the conversation in turns, each starting where the owner speaks; a field changed several times in a turn is drawn once, as it ended up. A mark with `base` records a card as it stood when its file became schema 6, and shows nothing; `context_sha` is schema 5's. |
 
 Every reply the agent reads gets an agent entry after it, saying what came of
 it. Nothing is said twice: an entry never restates the card or its changes,
