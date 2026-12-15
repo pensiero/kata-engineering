@@ -108,8 +108,8 @@ and `decision` on the card become entries when an older file is read.
 
 ## Schedules
 
-Recurring work, at the top level beside `items`: what falls due when, and what
-is done then. The Kata hub shows every project's schedules, says what is due,
+Recurring work, and what is to be done once on a set date, at the top level
+beside `items`: what falls due when, and what is done then. The Kata hub shows every project's schedules, says what is due,
 and runs what may run by itself; what happened is kept outside the file.
 
 ```json
@@ -124,20 +124,21 @@ and runs what may run by itself; what happened is kept outside the file.
 |---|---|
 | `id`, `title` | As an item's. |
 | `every` | `hour`, `day`, `weekday`, `week`, `month` or `year`, or `<n> hours`, `<n> days`, `<n> weeks`… With `at` (HH:MM, local time, default 09:00), `on` (a weekday `mon`…`sun` for a week, a day 1–31 for a month) and `from`, `until` (dates). |
-| `dates` | Instead of `every`: the set days, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, for what follows no rule. |
+| `dates` | Instead of `every`: the set days, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, for what follows no rule. With one day it is a one-off: the pages keep it apart from what repeats. |
 | `what` | What it is for and what to do, in Markdown, as the owner reads it. |
 | `command` | A shell command, run in the project's folder: no agent. |
 | `prompt` | What an agent is asked, in the project's folder (`claude "<prompt>"`). It opens Terminal, where the owner watches and approves. |
 | `allow` | With a `prompt`: it works without Terminal, with nobody watching, and may do only this. A list of Claude Code permission rules: `"Edit(./stories/**)"`, `"Bash(scripts/report.sh)"`. Everything else is refused, but for what every one may do: read the project, keep its tracker, `git add` and `git commit`. Name the files and the commands, never every command; never let it edit what it may run; leave out whatever pushes, deploys, deletes or sends. |
 | neither | A reminder: the owner does it. |
-| `auto` | The owner's switch: when it falls due, its `command` or `prompt` runs by itself. Off, it reminds them, with a button to run it. The hub keeps what they switched on: a `command`, `prompt` or `allow` changed since waits for them to switch it on again, so say it on a card when you change one. |
-| `paused` | The owner's switch: it does not fall due. |
+| `auto` | When it falls due, its `command` or `prompt` runs by itself. Write `true` on a new schedule that can work without the owner (a `command`, or a `prompt` with `allow`): that only proposes it. The pages ask them, and nothing runs until they say yes. Off, it reminds them, with a button to run it. The hub keeps what they said yes to: a `command`, `prompt` or `allow` changed since asks again, so say it on a card when you change one. Once they switched it off, leave it off. |
+| `paused` | The owner's switch: it does not fall due until they resume it. Not for a one-off. |
+| `cancelled` | The owner's: the date they cancelled it. It is over; they can put it back. Leave it there, and never write the same thing again under another id. |
 | `late` | Hours after it falls due that it may still run (default 24); past them it is missed. |
 | `label` | Run by launchd under this label, not by Kata: the hub shows it and can start it now. |
 | `record` | `{file, who}`: a JSON list of runs the project keeps itself (`who`, `ok`, `started`, `finished`, `note`), read for this schedule's last run. |
 | `item` | The item it serves. |
 
-The agent writes schedules; the owner switches `auto` and `paused`.
+The agent writes schedules; the owner switches `auto` and `paused`, and cancels.
 
 ## Text
 

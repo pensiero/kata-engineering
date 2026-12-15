@@ -980,6 +980,23 @@ class Schedules(unittest.TestCase):
         with self.assertRaises(tracker.Refused):
             tracker.set_schedule(t, "gone", paused=True)
 
+    def test_the_owner_cancels_a_schedule_and_puts_it_back(self):
+        t = self.tracker_with({"id": "tax", "title": "Tax", "dates": ["2026-12-16"], "paused": True}, {"id": "s", "title": "S", "every": "day", "command": "true"},
+                       {"id": "l", "title": "L", "every": "day", "label": "com.x"})
+        self.assertEqual([tracker.once(s) for s in t["schedules"]], [True, False, False])
+        tracker.set_schedule(t, "tax", cancelled=True)
+        self.assertEqual(t["schedules"][0]["cancelled"], datetime.now().date().isoformat())
+        self.assertEqual(tracker.schedule_problems(t), [])
+        for sid, change in (("tax", {"auto": False}), ("l", {"cancelled": True})):
+            with self.assertRaises(tracker.Refused):
+                tracker.set_schedule(t, sid, **change)
+        tracker.set_schedule(t, "tax", cancelled=False)
+        self.assertEqual(t["schedules"][0], {"id": "tax", "title": "Tax", "dates": ["2026-12-16"]}, "back as it was, and not paused")
+        with self.assertRaises(tracker.Refused, msg="a one-off is not paused"):
+            tracker.set_schedule(t, "tax", paused=True)
+        t["schedules"][0]["cancelled"] = True
+        self.assertIn("'cancelled' is the date", tracker.schedule_problems(t)[0])
+
 
 if __name__ == "__main__":
     unittest.main()

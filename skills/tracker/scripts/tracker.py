@@ -399,8 +399,7 @@ WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$")
 SCHEDULE_KEYS = {"id", "title", "what", "every", "at", "on", "from", "until", "dates", "command", "prompt", "allow",
-                 "auto", "label", "record", "item", "paused", "late"}
-OWNER_SETS = ("auto", "paused")   # what the owner may switch on a schedule; the rest is the agent's
+                 "auto", "label", "record", "item", "paused", "cancelled", "late"}
 EVERYTHING = {"*", "Bash", "Bash(*)", "Bash(:*)"}     # no `allow` list may hold these
 LATE = 24                         # hours after it falls due that it may still run
 
@@ -459,6 +458,8 @@ def schedule_problems(t):
             out.append(f"{where}: 'record' is {{file, who}}: a JSON list of runs inside the project, and this schedule's name in it.")
         if s.get("item") and s["item"] not in items:
             out.append(f"{where}: 'item' {s['item']} is not an item of this tracker.")
+        if "cancelled" in s and not (isinstance(s["cancelled"], str) and DATE_RE.match(s["cancelled"])):
+            out.append(f"{where}: 'cancelled' is the date the owner cancelled it, YYYY-MM-DD.")
         if "late" in s and not (isinstance(s["late"], (int, float)) and s["late"] > 0):
             out.append(f"{where}: 'late' is a number of hours.")
     return out
@@ -541,10 +542,15 @@ def next_due(s, now):
     return None
 
 
+def once(s):
+    """Whether it is a one-off: one set date, and then it is over."""
+    return len(s.get("dates") or []) == 1
+
+
 def say_when(s):
     """When a schedule falls due, in a few words: "every Saturday at 10:00"."""
     at = s.get("at") or "09:00"
-    if len(s.get("dates") or []) == 1:
+    if once(s):
         d = _when(s["dates"][0], s)
         return f"once, on {d.day} {d:%B %Y} at {d:%H:%M}"
     if s.get("dates"):
@@ -569,10 +575,21 @@ def find_schedule(t, sid):
     return s
 
 
-def set_schedule(t, sid, auto=None, paused=None):
+def set_schedule(t, sid, auto=None, paused=None, cancelled=None):
     """The owner switches a schedule: `auto` (whatever it does runs by itself
-    when it falls due) or `paused` (it does not fall due at all)."""
+    when it falls due), `paused` (it does not fall due until resumed; not for a
+    one-off) or `cancelled` (it is over, and kept so that no agent writes it again)."""
     s = find_schedule(t, sid)
+    if cancelled is not None:
+        if cancelled and s.get("label"):
+            raise Refused("launchd runs it, not Kata: it is taken off in its project.")
+        s.pop("paused", None)
+        if cancelled:
+            s["cancelled"] = date.today().isoformat()
+        else:
+            s.pop("cancelled", None)
+    elif s.get("cancelled"):
+        raise Refused("It is cancelled: put it back first.")
     if auto is not None:
         if auto and not (s.get("command") or s.get("prompt")):
             raise Refused("It has nothing to run by itself: it is a reminder.")
@@ -581,6 +598,8 @@ def set_schedule(t, sid, auto=None, paused=None):
         else:
             s.pop("auto", None)
     if paused is not None:
+        if paused and once(s):
+            raise Refused("It happens once: cancel it instead.")
         if paused:
             s["paused"] = True
         else:
