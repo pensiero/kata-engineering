@@ -398,9 +398,10 @@ EVERY_RE = re.compile(r"^(?:(\d+) )?(hour|day|weekday|week|month|year)s?$")
 WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
 TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d)?$")
-SCHEDULE_KEYS = {"id", "title", "what", "every", "at", "on", "from", "until", "dates", "command", "prompt",
+SCHEDULE_KEYS = {"id", "title", "what", "every", "at", "on", "from", "until", "dates", "command", "prompt", "allow",
                  "auto", "label", "record", "item", "paused", "late"}
 OWNER_SETS = ("auto", "paused")   # what the owner may switch on a schedule; the rest is the agent's
+EVERYTHING = {"*", "Bash", "Bash(*)", "Bash(:*)"}     # no `allow` list may hold these
 LATE = 24                         # hours after it falls due that it may still run
 
 
@@ -442,6 +443,12 @@ def schedule_problems(t):
                 out.append(f"{where}: '{k}' is a date, YYYY-MM-DD.")
         if s.get("command") and s.get("prompt"):
             out.append(f"{where}: a 'command' or a 'prompt', not both.")
+        allow = s.get("allow")
+        if allow is not None and not (s.get("prompt") and isinstance(allow, list) and allow
+                                      and all(isinstance(a, str) and a.strip() for a in allow)):
+            out.append(f"{where}: 'allow' is what its 'prompt' may do with nobody watching, a list of permission rules (\"Edit\", \"Bash(git commit *)\").")
+        elif allow and EVERYTHING & {"".join(a.split()) for a in allow}:
+            out.append(f"{where}: 'allow' names the commands the work needs, never every command.")
         if s.get("label") and (s.get("command") or s.get("prompt") or s.get("auto")):
             out.append(f"{where}: with 'label', launchd runs it: no 'command', 'prompt' or 'auto'.")
         if s.get("auto") and not (s.get("command") or s.get("prompt")):

@@ -932,12 +932,17 @@ class Schedules(unittest.TestCase):
     def test_a_schedule_says_when_and_what(self):
         ok = {"id": "ledger", "title": "Weekly ledger", "every": "week", "on": "sat", "at": "10:00", "command": "uv run ledger.py"}
         self.assertEqual(tracker.problems(self.tracker_with(ok)), [])
+        alone = {"id": "review", "title": "Review", "every": "month", "prompt": "/review", "allow": ["Read", "Bash(git commit *)"]}
+        self.assertEqual(tracker.problems(self.tracker_with(alone)), [])
         bad = [({"id": "x", "title": "X"}, "'every' or 'dates'"),
                ({"id": "x", "title": "X", "every": "fortnight"}, "'every' is"),
                ({"id": "x", "title": "X", "dates": ["24 Dec"]}, "'dates' is"),
                ({"id": "x", "title": "X", "every": "day", "command": "a", "prompt": "b"}, "not both"),
                ({"id": "x", "title": "X", "every": "day", "auto": True}, "neither"),
                ({"id": "x", "title": "X", "every": "day", "label": "local.x", "command": "a"}, "launchd runs it"),
+               ({"id": "x", "title": "X", "every": "day", "command": "a", "allow": ["Read"]}, "'allow' is what its 'prompt'"),
+               ({"id": "x", "title": "X", "every": "day", "prompt": "a", "allow": []}, "'allow' is what its 'prompt'"),
+               ({"id": "x", "title": "X", "every": "day", "prompt": "a", "allow": ["Read", "Bash(*)"]}, "never every command"),
                ({"id": "x", "title": "X", "every": "day", "item": "nope"}, "not an item"),
                ({"id": "x", "title": "X", "every": "day", "when": "soon"}, "unknown when")]
         for sched, says in bad:

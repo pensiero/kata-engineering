@@ -127,9 +127,10 @@ and runs what may run by itself; what happened is kept outside the file.
 | `dates` | Instead of `every`: the set days, `YYYY-MM-DD` or `YYYY-MM-DDTHH:MM`, for what follows no rule. |
 | `what` | What it is for and what to do, in Markdown, as the owner reads it. |
 | `command` | A shell command, run in the project's folder: no agent. |
-| `prompt` | What an agent is asked, in the project's folder (`claude "<prompt>"`). |
+| `prompt` | What an agent is asked, in the project's folder (`claude "<prompt>"`). It opens Terminal, where the owner watches and approves. |
+| `allow` | With a `prompt`: it works without Terminal, with nobody watching, and may do only this. A list of Claude Code permission rules: `"Edit(./stories/**)"`, `"Bash(scripts/report.sh)"`. Everything else is refused, but for what every one may do: read the project, keep its tracker, `git add` and `git commit`. Name the files and the commands, never every command; never let it edit what it may run; leave out whatever pushes, deploys, deletes or sends. |
 | neither | A reminder: the owner does it. |
-| `auto` | The owner's switch: when it falls due, its `command` or `prompt` runs by itself. Off, it reminds them, with a button to run it. |
+| `auto` | The owner's switch: when it falls due, its `command` or `prompt` runs by itself. Off, it reminds them, with a button to run it. The hub keeps what they switched on: a `command`, `prompt` or `allow` changed since waits for them to switch it on again, so say it on a card when you change one. |
 | `paused` | The owner's switch: it does not fall due. |
 | `late` | Hours after it falls due that it may still run (default 24); past them it is missed. |
 | `label` | Run by launchd under this label, not by Kata: the hub shows it and can start it now. |
