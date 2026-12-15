@@ -963,6 +963,10 @@ class Schedules(unittest.TestCase):
         self.assertIsNone(tracker.next_due({"every": "day", "until": "2026-12-01"}, now), "ended")
         self.assertEqual(tracker.next_due({"every": "month", "on": 31}, datetime(2027, 2, 1)).day, 28, "the 31st of February is its last day")
 
+    def test_one_set_date_is_said_as_it_is(self):
+        self.assertEqual(tracker.say_when({"dates": ["2026-12-16"]}), "once, on 16 December 2026 at 09:00")
+        self.assertEqual(tracker.say_when({"dates": ["2026-12-16", "2027-01-16"], "at": "10:00"}), "on 2 set dates, at 10:00")
+
     def test_the_owner_switches_auto_and_pause_only(self):
         t = self.tracker_with({"id": "r", "title": "Remind me", "every": "day"},
                               {"id": "s", "title": "Script", "every": "day", "command": "true"})

@@ -544,6 +544,9 @@ def next_due(s, now):
 def say_when(s):
     """When a schedule falls due, in a few words: "every Saturday at 10:00"."""
     at = s.get("at") or "09:00"
+    if len(s.get("dates") or []) == 1:
+        d = _when(s["dates"][0], s)
+        return f"once, on {d.day} {d:%B %Y} at {d:%H:%M}"
     if s.get("dates"):
         return f"on {len(s['dates'])} set dates" + (f", at {at}" if s.get("at") else "")
     n, unit = EVERY_RE.match(s["every"]).groups()
