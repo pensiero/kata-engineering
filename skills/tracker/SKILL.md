@@ -121,8 +121,9 @@ reply goes against the project's own rules, say so in chat.
   is a project of its own, `project-kickoff`.
 - **A plan longer than a screen** is a plan document, `plans/<name>.md`; each
   item it covers points at it with `doc`, and its own `plan` says in a few
-  lines which part is its. When no open item points at it, move what lasts to
-  `DECISIONS.md` or the architecture doc and delete it.
+  lines which part is its. It stays when the work is done, and the items keep
+  pointing at it: the owner reads it later. Bring it up to date then: what was
+  built, what was not and why.
 - **Found something else on the way:** a new item, never a silent fix.
 - **Only the owner can do it:** a `for: me` item saying what they need to do.
 

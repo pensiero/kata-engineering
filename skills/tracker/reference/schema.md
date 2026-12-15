@@ -154,9 +154,10 @@ topic; every item it covers points at it with `doc`, and the pages open it
 beside the item's card. Markdown is the default. A plan that has to be seen (a
 layout, a chart, a mock-up) is `plans/<name>.html`: nothing from the network,
 its title in `<title>`, and it may link the project's own stylesheets, fonts
-and images by relative path. When no open item points at a plan any more,
-what lasts moves to `DECISIONS.md` or the architecture doc and the plan is
-deleted.
+and images by relative path. A plan stays when its items are closed, and they
+keep their `doc`: it is brought up to date to say what was built and what was
+not, and deleted only when the owner asks. What lasts beyond it also goes to
+`DECISIONS.md` or the architecture doc.
 
 ## Status, and who moves it
 
