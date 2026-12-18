@@ -158,8 +158,9 @@ class Snapshot(unittest.TestCase):
 
 class Replies(unittest.TestCase):
     def test_parses_what_the_copy_button_produces(self):
-        self.assertEqual(tracker.parse_replies(COPIED), [
-            ("T2", "Green.\nThe darker one, if there are two."), ("T1", "Go ahead.")])
+        for header in (COPIED, COPIED.replace("/tracker", "Use the tracker skill.", 1)):
+            self.assertEqual(tracker.parse_replies(header), [
+                ("T2", "Green.\nThe darker one, if there are two."), ("T1", "Go ahead.")])
 
     def test_a_reply_answers_the_question_and_leaves_the_stage_alone(self):
         t = sample()

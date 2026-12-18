@@ -1,6 +1,6 @@
 ---
 name: tracker
-description: Track a project's work, the questions waiting on the owner and what was done, in a versioned TRACKER.json with a page beside it the owner opens from disk and replies on. Use to track work or keep a backlog, to process the owner's replies (pasted from a tracker page, or "I answered"), to work through a tracker ("/tracker work …"), and unasked when several things need the owner's decision at once, or a repository has a TRACKER.json.
+description: Track a project's work, the questions waiting on the owner and what was done, in a versioned TRACKER.json with a page beside it the owner opens from disk and replies on. Use to track work or keep a backlog, to process the owner's replies (pasted from a tracker page, or "I answered"), to work through a tracker, and unasked when several things need the owner's decision at once, or a repository has a TRACKER.json.
 ---
 
 # Tracker
@@ -69,7 +69,7 @@ owner in a line what needs them, with the page's `file://` path.
 
 ## The owner's replies
 
-Pasted into the chat (`/tracker Replies to …` then `[id] text` blocks): save
+Pasted into the chat (`Replies to …` then `[id] text` blocks): save
 them to a scratch file outside the repository and run
 `tracker.py reply <file> --from <scratch>`. Said in chat:
 `tracker.py reply <file> <id> "<their words>"` (`[new]` makes an item
@@ -104,7 +104,8 @@ project's own rules, say so.
 
 ## Work a tracker
 
-`/tracker work <file>` (the hub's Launch agent): `tracker.py survey` first,
+`/tracker work <file>` in Claude, `$tracker work <file>` in Codex (or launch
+from the hub): `tracker.py survey` first,
 every to-do and item in progress; fix the order or `blocked_by` where plainly
 needed, and reword, split or merge your own items (the owner's, propose). Then
 everything `unread`, then each `todo` from the top that nothing blocks and

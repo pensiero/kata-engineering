@@ -22,7 +22,9 @@ You already know how to engineer. This says what you could not know: how the own
 
 ## Learn
 
-Each session starts from nothing; the repository is the memory. Write only what the next agent could not recover from code and git, each kind in one place: the work and what happened, the tracker; standing rules and traps, the project's instruction file (one file; `AGENTS.md` with `CLAUDE.md` importing it when both agents are used); a rule's longer why, `DECISIONS.md`; what must stay true, tests; what the project is and how to run it, the README, each part needing only what came before.
+Each session starts from nothing; the repository is the memory. Write only what the next agent could not recover from code and git, each kind in one place: the work and what happened, the tracker; standing rules and traps, the project's instruction file (`CLAUDE.md`, with `AGENTS.md` a symlink to it); a rule's longer why, `DECISIONS.md`; what must stay true, tests; what the project is and how to run it, the README, each part needing only what came before.
+
+Shared skills live in `.claude/skills`, with `.agents/skills` linking to them for Codex, both globally and in projects.
 
 When the owner corrects you, or something breaks that should not have, leave a guard in the cheapest form that works: remove the cause; else a check that fails loudly; else a script or project skill; only last a one-line rule, with its reason and date, so a later agent can tell when it no longer holds. Commit it as `Learned: <the guard> (<what happened>)`. A correction about the owner goes to memory; the same correction in a second project, propose for the owner's file or for Kata. Keep docs true and short: fix or delete what is stale; history is in git. A new project takes its conventions from its closest sibling, not from a template.
 

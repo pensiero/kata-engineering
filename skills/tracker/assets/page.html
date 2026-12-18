@@ -330,8 +330,8 @@ function newBox() {
 
 function copyText() {
   const blocks = ready().map((i) => `[${i.id}] ${drafts[i.id].text.trim()}`).concat(newParts().map((p) => `[${NEW}] ${p}`));
-  // Starts with the skill's command, so the agent loads the tracker skill at once.
-  return `/tracker Replies to ${state.title} (${source}):\n\n` + blocks.join("\n\n") + "\n";
+  // Name the skill in a prompt that both agents can read.
+  return `Use the tracker skill. Replies to ${state.title} (${source}):\n\n` + blocks.join("\n\n") + "\n";
 }
 
 async function copy() {

@@ -141,18 +141,20 @@ kata-engineering/
 
 Clone the repository, then run the **`kata-init`** skill from its root, or
 ask your agent to follow [`skills/kata-init/SKILL.md`](skills/kata-init/SKILL.md).
-It links the skills into `~/.claude/skills` and `~/.codex/skills`, and adds
-`KATA.md` (and your `~/.kata/OWNER.md`, if you write one) to your global
-instruction file:
-- Claude: an `@` line;
-- Codex: a marked block, which it refreshes each time it runs.
+It links the skills into `~/.claude/skills`. The entries in
+`~/.agents/skills` link to those same Claude entries. The global instruction
+file is `~/.claude/CLAUDE.md`; `~/.codex/AGENTS.md` is a symlink to it.
+The initializer refreshes a marked block containing `KATA.md` and the
+private `~/.kata/OWNER.md` (if present), since Codex does not reliably
+resolve `@` imports. In projects, keep `CLAUDE.md` with an `AGENTS.md`
+symlink, and expose `.claude/skills` to Codex through `.agents/skills`.
 
 It also installs the session-start hook.
 
 That global line is deliberate. Rules that must always apply cannot live in a
 skill, because skills load only when the agent judges them relevant. Edits to
-this repository reach every project at once; after editing `KATA.md`, run
-`kata-init` again for Codex.
+the skills reach every project at once; after editing `KATA.md` or the
+owner's file, run `kata-init` again to refresh the shared instructions.
 
 ## Maintaining it
 

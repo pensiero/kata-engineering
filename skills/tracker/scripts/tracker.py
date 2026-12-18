@@ -846,7 +846,7 @@ def refresh_page(path, t):
 
 def parse_replies(text):
     """The text the page's "Copy for the agent" button produces: a header line
-    ("/tracker Replies to <title> (<path>):"), then one "[id] reply" block per item, continuation lines included.
+    ("Use the tracker skill. Replies to <title> (<path>):"), then one "[id] reply" block per item, continuation lines included.
     Returns [(item_id, text)]."""
     out = []
     for line in text.splitlines():

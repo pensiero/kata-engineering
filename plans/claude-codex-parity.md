@@ -7,6 +7,28 @@ its skills and continue its work. Codex should be usable throughout Kata,
 including from the apps. Maintain each shared instruction, skill and script
 in one place. Keep only the integration code each assistant requires.
 
+The owner chose Claude's paths as canonical. `AGENTS.md` is a symlink to
+`CLAUDE.md`, and Codex skill entries link to Claude's. Claude remains the
+first choice in the UI. Implement shared setup, project migration and
+interactive launch choices now (steps 1, 2 and 4). Steps 3 and 5, and the
+scheduled-run migration, are deferred.
+
+## Progress
+
+- Shared global instructions and custom skills migrated. A fresh Codex
+  registry listed all 11 shared personal skills with zero errors.
+- All 25 active project instruction locations now use the Claude-first
+  symlink convention. Codex also discovered all 20 project skills, including
+  the two migrated commands, with zero errors. The 22 versioned project
+  migrations are committed locally. Three instruction locations are private,
+  ignored or unversioned, so their links are local.
+- Interactive launch choices are implemented in both Kata apps, including
+  manual schedule runs that open Terminal. Both apps were restarted; browser
+  smoke tests checked the displayed order and provider sent by the buttons,
+  with backend tests checking the generated commands and permission-sensitive
+  scheduled runs. Kata Apps (140 tests), Kata Tracker (61 tests), and the
+  Kata Engineering budgets and tracker tests (94 tests) passed.
+
 ## Findings (2026-12-18)
 
 - All five Kata skills and the infrastructure skill have working symlinks in
@@ -40,14 +62,14 @@ in one place. Keep only the integration code each assistant requires.
 
 ### 1. Shared setup and runtime discovery
 
-- Make `kata-init` idempotently link the same skill sources into Claude's
-  `~/.claude/skills` and Codex's documented `~/.agents/skills`. Migrate old
+- Make `kata-init` idempotently link the skill sources into Claude's
+  `~/.claude/skills`; entries in Codex's `~/.agents/skills` link to them. Migrate old
   Kata-owned links and detect collisions, broken targets and accidental
   duplicate names. Retain the existing source directories and resources.
 - Keep `KATA.md` and the private `OWNER.md` as the sources of global guidance.
-  Refresh Codex's generated instruction block and Claude's imports from these
-  sources; check for drift. Update harness-specific model/tool instructions
-  against the installed harness rather than keeping obsolete model IDs.
+  Refresh the marked block in `~/.claude/CLAUDE.md` from the two sources.
+  `~/.codex/AGENTS.md` links to this file. Keep model and tool guidance usable
+  in both assistants.
 - Test skill discovery through Codex's local skill registry and Claude's skill
   picker in fresh sessions. Exercise explicit invocation in both and automatic
   selection for a normal tracker request. Confirm the session-start hook
@@ -56,22 +78,18 @@ in one place. Keep only the integration code each assistant requires.
 
 ### 2. Migrate project instructions and skills
 
-- Use `AGENTS.md` as the canonical project and nested-directory instructions.
-  Existing `CLAUDE.md` content is reviewed and merged, then Claude imports
-  `@AGENTS.md` (or uses an existing working symlink). An interim Codex fallback
-  to `CLAUDE.md` could cover unmigrated directories, but imported paths and
-  conflicting instructions still need review.
-- Put project skills in `.agents/skills` and expose the same directories to
-  Claude via `.claude/skills` links. Move complete skill directories, including
+- Use `CLAUDE.md` as the canonical project and nested-directory instructions.
+  Merge existing instructions and link `AGENTS.md` to the canonical file.
+  Resolve imported paths needed by Codex and conflicting instructions.
+- Put project skills in `.claude/skills` and expose the same directories to
+  Codex via `.agents/skills` links. Move complete skill directories, including
   scripts, references and assets. Convert old slash commands to skills. Audit
   Claude-specific tool names, argument variables, environment paths and skill
   precedence; update existing consumers of moved paths.
-- Review Claude's stored project memory for durable rules missing from the
-  project's instructions, tests or tracker. Transfer only relevant knowledge,
-  keeping private facts outside git. Handle active projects first, preserving
-  working changes and committing each project independently.
+- Handle active projects first, preserving working changes and committing each
+  project independently. Memory review is deferred to step 3.
 
-### 3. Cover remaining workflows
+### 3. Cover remaining workflows (deferred)
 
 - Inventory synced skills by workspace and workflow. For document, spreadsheet,
   presentation and browser tasks, check whether Codex's existing capabilities
@@ -87,20 +105,19 @@ in one place. Keep only the integration code each assistant requires.
 
 ### 4. Make Kata apps provider-aware
 
-- Use one persisted agent preference shared by Kata Tracker and Kata Apps,
-  with Codex as the recommended default and Claude still selectable. Use a
-  small shared launcher that preserves project working directories and safely
-  passes prompts or the appropriate skill invocation for each assistant.
+- Offer Claude first and Codex second on each interactive agent launch in
+  Kata Tracker and Kata Apps. Use a shared launcher that preserves project
+  working directories and passes prompts safely to the chosen assistant.
 - Migrate interactive work launches, project kickoff, plan conversion, logical
   commits and deployment handoffs. Update the UI labels and reply instructions.
   Test both launch commands and verify the actual apps with both assistants.
-- Migrate unattended runs separately. Existing approvals bind Claude's command
+- Unattended runs are deferred. Existing approvals bind Claude's command
   and permission rules. Define equivalent Codex restrictions, include the
   provider in approved terms, handle provider-specific output and session
   resume, and ask for fresh approval before switching existing scheduled runs.
   Prove enforcement and failure handling on invented schedules first.
 
-### 5. Prevent drift
+### 5. Prevent drift (deferred)
 
 - Extend Kata Apps' existing skill and project inventory to flag Claude-only
   instructions, missing Codex exposure, stale imports, duplicate skill names

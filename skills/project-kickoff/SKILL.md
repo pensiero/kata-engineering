@@ -26,8 +26,8 @@ the idea needs otherwise. No templates.
 - a git repository, on main;
 - a README: what it is, for whom, how to run it. The brief lives here, not
   in a file of its own;
-- one instruction file holding only what the code will not say (`AGENTS.md`,
-  with a `CLAUDE.md` of one line, `@AGENTS.md`, when both agents are used);
+- one instruction file holding only what the code will not say (`CLAUDE.md`,
+  with `AGENTS.md` a relative symlink to it);
 - a `.gitignore` that keeps personal data and secrets out;
 - a tracker (`tracker` skill): the first actions in order, later work as
   drafts, unknowns as questions;
