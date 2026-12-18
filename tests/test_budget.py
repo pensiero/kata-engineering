@@ -15,10 +15,10 @@ ROOT = Path(__file__).resolve().parent.parent
 BUDGETS = {
     "KATA.md": 650,
     "skills/kata-init/SKILL.md": 350,
-    "skills/project-kickoff/SKILL.md": 450,
-    "skills/knowledgebase-kickoff/SKILL.md": 600,
-    "skills/review/SKILL.md": 1600,
-    "skills/harmonize/SKILL.md": 1250,
+    "skills/project-kickoff/SKILL.md": 500,
+    "skills/project-kickoff/reference/knowledge-base.md": 500,
+    "skills/research/SKILL.md": 600,
+    "skills/review/SKILL.md": 700,
     "skills/tracker/SKILL.md": 1700,
     "skills/tracker/reference/schema.md": 2250,
 }

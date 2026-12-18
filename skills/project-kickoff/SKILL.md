@@ -1,39 +1,47 @@
 ---
 name: project-kickoff
-description: Turn a rough project idea into a structured starting point before execution begins. Use this skill whenever starting something new from a vague idea — it interrogates the concept, challenges weak assumptions, and produces a project brief, a phased project shape, first actions, and a refined kickoff prompt ready to hand to an agent.
+description: Start something new from an idea — sharpen it, then set the project up in the owner's shape, whether an app, a knowledge base or case file, research, or infrastructure. Use when starting a project, when an idea is still vague, or when an inbox item becomes a project of its own.
 ---
 
-# Project Kickoff
+# Project kickoff
 
-Turn a rough idea into a strong starting point for AI-assisted execution — not by rewriting it, but by clarifying it, challenging weak thinking, and producing what is needed to start well.
+## Sharpen
 
-## 1. Interrogate
+Say back, in plain words, the problem, for whom, and what success looks
+like. Name what is vague, assumed, contradictory or too broad, and recommend
+the smallest first version worth having. Find out what you can yourself; ask
+the owner only what blocks you, few and open, the goal first when it is
+unclear. Do not flatter a weak idea.
 
-If the idea is too vague to work with, say so and ask the few questions that matter most. Wait for the answers.
+If the idea rests on unknowns that decide whether it is worth doing at all
+(whether something is possible, what the evidence says), it is research
+first: the `research` skill, before anything is built.
 
-## 2. Critique
+## Set up the minimum
 
-Summarize the idea in plain language: the core problem, the likely users, the desired outcome. Then name what is ambiguous, assumed, contradictory, vague or too broad. Be direct; do not flatter or rubber-stamp weak thinking. Separate facts, assumptions (labelled as provisional) and unknowns.
+Take the conventions of the closest sibling among the owner's projects
+(`~/.kata/projects.json` lists them): the same stack, layout and look, unless
+the idea needs otherwise. No templates.
 
-## 3. Produce
+- a git repository, on main;
+- a README: what it is, for whom, how to run it. The brief lives here, not
+  in a file of its own;
+- one instruction file holding only what the code will not say (`AGENTS.md`,
+  with a `CLAUDE.md` of one line, `@AGENTS.md`, when both agents are used);
+- a `.gitignore` that keeps personal data and secrets out;
+- a tracker (`tracker` skill): the first actions in order, later work as
+  drafts, unknowns as questions;
+- tests from the first feature;
+- registered: `kata register <path>` when the `kata` command exists; an idea
+  that came from the inbox (`~/.kata/INBOX.json`) leaves it, saying where it
+  went.
 
-Always:
+## By kind
 
-- **Brief** — problem, target users, goals and non-goals, constraints, success criteria, risks.
-- **Project shape** — MVP / next / later. If the scope is too broad, recommend a narrower first version.
-- **First 3 actions** — concrete, ordered by dependency.
-- **Kickoff prompt** — what an execution agent needs: the brief, constraints, success criteria and phased framing. Optimized for execution quality, not hype.
+- **App**: the sibling's stack and way of starting; tell Kata Apps how it
+  runs. Deploying is the `takamagahara` skill.
+- **Knowledge base or case file**: `reference/knowledge-base.md`.
+- **Research**: the `research` skill.
 
-Only when the idea needs them:
-
-- **Research** — unknowns and assumptions to validate, reference systems worth studying, and what must be answered before building vs. what can wait.
-- **Execution plan** — phases, dependencies and decision points, when there is more than one phase.
-- **Quality gates** — what must be true before building starts, and before the first version is reviewed.
-
-When there are several valid paths, present the best ones and recommend one. Prefer a sharper, smaller, more executable project. Do not invent certainty.
-
-## 4. Hand off
-
-Once the human approves, write the outcome where `build` will find it: the brief in `plans/brief.md`, and the work in the project's `TRACKER.json` (`tracker` skill): the shape and first actions as items in order, later work as drafts, unknowns as items with a question, ordering rules as `principles`. If there is no project directory yet, give the outputs in chat. When the idea came from the owner's inbox (`~/.kata/INBOX.json`) and the project now has a directory, register it with `kata register <path>` (when the `kata` command exists) and remove the inbox item, saying where it went.
-
-This skill produces strategy, not code. Pass the kickoff prompt to `build`, whose Bootstrap phase selects the tier and scaffolds the project.
+Commit the skeleton, and report in a few lines: where it is, what was set up,
+what waits on the owner.

@@ -1,202 +1,73 @@
 ---
 name: review
-description: Review changes against the project's architecture and contracts, check project health and tier compliance, or refresh living docs (TRACKER.json, DECISIONS.md). Use for reviews that judge work against the project's own docs, and for any project health task.
+description: A fresh-eyes review at any scope — a change, a whole project, several projects, or the practice itself — for defects, needless complexity, inconsistency (names, layout, UI, wording) and docs that no longer tell the truth. Use when asked to review, check, audit, health-check or harmonize, and for a review of the practice ("dream"): what the agents' history across projects says to remove or change in the instructions.
 ---
 
-# Review Skill
-
-Use for reviewing changes against the project's architecture and contracts, checking project health, or refreshing living docs.
-
-NOT for: implementing changes (use `build` skill), bootstrapping projects, or research tasks.
-
-**Central rules:** this skill ships with the Kata Engineering repository. Resolve this skill directory's real path (it is usually symlinked into the agent's global skills directory); the rules live two levels up, at the repository root. The Simplify checklist cited below is in `rules/coding.md`.
-
----
-
-## Modes
-
-Select based on what's needed:
-
-```
-FOCUSED   → review specific changes (after a coding session, before merge)
-HEALTH    → broader project health check, including tier compliance
-REFRESH   → update living docs to match current reality (periodic maintenance)
-```
-
-Focused and Health are **diagnostic** — they produce findings, not edits. Refresh is the only mode that writes to files, and it writes only to living docs (`TRACKER.json`, `DECISIONS.md`).
-
-When many findings need the human's decision, put them in the project's `TRACKER.json` as items (`tracker` skill) instead of a long list in chat.
-
----
-
-## Mode 1 — Focused Review
-
-**When:** After implementing changes. Before merging. When you want a second opinion on recent work.
-
-### Step 1: Understand the change
-
-For each changed file, before judging it:
-- What is the intent of this change?
-- How does it interact with the rest of the system?
-- What state does it read or write?
-
-### Step 2: Look for defects
-
-Look actively for real defects: wrong behavior, broken edge cases, lost data, races, error paths that swallow failures. Every finding needs evidence — file, line, and the consequence. "No issues found" is a valid result.
-
-### Step 3: Check contracts
-
-Read the project's `CONTRACTS.md` (or equivalent). For each invariant relevant to the changed area:
-- Does the invariant still hold?
-- If a new boundary was created, is there an invariant for it?
-- Run verification commands if available
-
-### Step 4: Simplify
-
-Run the Simplify checklist from `rules/coding.md` (First Principle section) against the change. The question isn't "can I find something to remove?" — it's "has this solution found its natural form?"
-
-### Step 5: Report
-
-Structure findings by severity:
-
-**🔴 Must fix** — breaks contracts, violates boundaries, introduces bugs, loses data
-**🟡 Should fix** — unnecessary complexity, missing tests, unclear code, minor architectural violations
-**🔵 Consider** — style improvements, potential simplifications, documentation gaps
-
-For each finding:
-- **What:** describe the issue with evidence (file, line, specific code)
-- **Why:** explain the consequence — not "this is bad" but "this means X can happen"
-- **How:** suggest a concrete fix, not a vague direction
-
-If there are no findings: say so. Don't manufacture findings to justify the review.
-
----
-
-## Mode 2 — Health Check
-
-**When:** Periodic project review. When complexity feels like it's creeping. When a new person would struggle to understand the codebase. After a tier upgrade or before a handoff.
-
-### Step 1: Architecture accuracy
-
-Read `ARCHITECTURE.md`. Then read the actual code structure.
-
-- Does the architecture doc describe the system as it actually is?
-- Are there modules or patterns that exist in code but aren't documented?
-- Are there documented boundaries that are violated in practice?
-- Are there dead zones — code that doesn't belong to any described layer?
-
-### Step 2: Contract health
-
-Read `CONTRACTS.md`. For each invariant:
-
-- Does the invariant still apply? (requirements may have changed)
-- Is there a passing test for it?
-- Are there boundaries in the code that SHOULD have invariants but don't?
-
-### Step 3: Tier compliance
-
-Tier definitions are in `build`, Bootstrap step 3. Check the project against every requirement for its declared tier (`project_tier` in `ARCHITECTURE.md` frontmatter), plus:
-
-- **Standard and up:** docs co-evolve with code — recent commits include doc updates when applicable
-- **Full:** a coverage map traces invariants to tests; recent major changes met the project's own requirements for major changes
-
-Mark each requirement ✅ met / ❌ not met / ⚠️ partially met.
-
-### Step 4: Complexity audit
-
-Walk through the codebase module by module:
-
-- **File count and size** — are files growing too large? Are there too many files for the complexity?
-- **Abstraction count** — how many layers of indirection between a request and its effect? Each layer should earn its existence
-- **Pattern consistency** — is there one way to do things, or have multiple patterns accumulated?
-- **Dead code** — files, functions, or modules that nothing uses
-- **Dependency health** — unused dependencies, outdated dependencies, dependencies that could be inlined
-- **Earned existence** — tests/fixtures protecting deleted or unchanged behavior → cut candidates. Files relocated to `docs/archive/` or similar → delete; archive lives in Git history
-
-### Step 5: Stagnation check
-
-Look at recent changes (git log, conversation context):
-
-- Is the same approach being tried repeatedly without success?
-- Are workarounds accumulating instead of fixing root causes?
-- Is the architecture being stretched beyond what it was designed for?
-- Should the project tier be upgraded (or downgraded)?
-
-### Step 6: Report
-
-Structure as:
-
-1. **Architecture accuracy** — match/drift between docs and code
-2. **Contract health** — coverage, freshness, gaps
-3. **Tier compliance** — each requirement ✅ / ❌ / ⚠️, with what to do about each gap
-4. **Complexity assessment** — where is unnecessary complexity accumulating?
-5. **Stagnation signals** — patterns that suggest the project needs a different approach
-6. **Recommendations** — prioritized actions, each with concrete steps
-
----
-
-## Mode 3 — Refresh
-
-**When:** Periodically — when living docs have drifted from current reality, or at the start of a new session after multiple sessions of work have accumulated. Also useful after a Health Check flags stale living docs.
-
-**Scope:** This mode **edits** living docs to match reality. It does **not** edit stable docs and does **not** write code. Stable drift is flagged, not fixed.
-
-### What this mode does and does not do
-
-| | Edits? | Scope |
-|---|---|---|
-| `TRACKER.json` | ✅ | close items that are done (with outcome and refs), add items for untracked work, rebuild its page (`tracker` skill) |
-| `DECISIONS.md` | ✅ | add missing entries for recent design choices visible in git history |
-| `ARCHITECTURE.md` | ❌ | flag drift, do not edit |
-| `CONTRACTS.md` | ❌ | flag drift, do not edit |
-| Code / tests | ❌ | flag issues, do not edit |
-
-If the project has no living docs, Refresh has nothing to do. If it would benefit from them, suggest a tracker (`tracker` skill) or `DECISIONS.md` (from `skills/build/templates/decisions.md`); do not route back to Bootstrap.
-
-### Step 1: Gather reality
-
-Establish what has changed since the living docs were last updated:
-
-- Read recent git log (commits since the last update of each living doc)
-- Read the current code structure at the level of modules/layers
-- Read any Focused Review or Health Check reports that already exist
-
-Do not read the entire codebase. You're looking for signals of change, not doing a full review.
-
-### Step 2: Refresh `TRACKER.json`
-
-Following the `tracker` skill: close what is done with `outcome` and `refs`, add items for work done or found that nobody tracked, turn deferred work into drafts saying what they wait for, and rebuild its page. A project still on a `PLAN.md` (or a `RESEARCH.md`): propose turning it into a tracker, as the `tracker` skill describes, and do not edit it meanwhile.
-
-### Step 3: Refresh `DECISIONS.md` (if it exists)
-
-- Scan recent commits for non-obvious architectural or design choices that were made but never recorded
-- For each one, add an entry at the top (newest first): what was chosen, why, what was rejected
-- Do not invent rationale — if you can't determine the "why" from context, flag it for the human instead of guessing
-- Never rewrite old entries. Superseded decisions get a new entry that references the old one
-
-### Step 4: Flag stable drift
-
-If you noticed during Steps 1–3 that stable docs (`ARCHITECTURE.md`, `CONTRACTS.md`) no longer match the code, **do not edit them**. List the drift at the end of your summary. The human decides whether to fix it directly or run a Health Check.
-
-### Step 5: Report and commit
-
-Briefly state:
-- Which living docs were refreshed and what was changed (file-by-file summary)
-- What was flagged for the human (stable drift, missing rationale, questions without evidence)
-- Suggested follow-ups (e.g. "consider running Health Check on the auth module — `ARCHITECTURE.md` no longer describes its flow")
-
-Commit the living doc updates together, with a message like `chore: refresh living docs`.
-
-### Constraints
-
-- **No speculation.** If you don't have evidence for an edit, don't make it.
-- **No new content categories.** Don't invent new sections. Work within the existing template structure.
-- **Terse.** Living docs should shrink when possible, not grow indefinitely. If a section can be tightened, tighten it.
-
----
-
-## Review Principles
-
-- **Evidence and a concrete fix**, every time: "extract the validation in `handler.ts:42-67`, which `api.ts:31` repeats", never "refactor this".
-- **Proportional depth:** a small utility does not get the review a core module gets.
-- **When in doubt, recommend removing code** rather than adding it.
+# Review
+
+## Method
+
+- **Your own view first.** Read the work itself (code, product, docs) before
+  any plan, earlier review, commit message or the author's reasoning, and
+  write your findings down; only then compare. Read theirs first and you
+  inherit their framing.
+- **Use it as the owner will**: run it, open the page, click through,
+  reconcile the numbers with their source.
+- **Look for** defects (wrong behaviour, lost data, broken edge cases,
+  swallowed errors), complexity that has not earned its place, one job done
+  two ways, names and wording that mislead someone who knows the product but
+  not the code, docs that no longer match, invariants without a check.
+- **Each finding**: the evidence (file and line, or what you saw), the
+  consequence, a concrete fix. No findings is a valid result; never make one
+  up. Skip style unless asked.
+- **Then act**: fix what is plainly a small bug; put what needs the owner's
+  decision in the tracker as items (`tracker` skill); the rest goes in a
+  short summary.
+
+## Harmonize
+
+Consistency pays where its absence costs something. Inside one product it
+usually does: one name for one thing, the same titles, icons and patterns.
+Across projects built at different times for different purposes it usually
+does not, and sameness there is not a goal.
+
+- Names use the product's words, not engineering verbs. A misleading name
+  costs more than a rename; churn for symmetry costs more than it gives. No
+  folder for one file, no splitting a file that reads well whole, no aliases
+  kept "for safety".
+- A rename reaches every reference (imports, scripts, docs, comments), keeps
+  history (`git mv`), leaves nothing when you grep for the old name, and
+  passes the tests.
+- Say what you would leave alone, so that is a visible decision too.
+
+## The practice
+
+How agents work across the owner's projects, reviewed to make the
+instructions smaller and truer. By hand at first, on a schedule once it has
+earned it, and always after the model changes.
+
+1. **Read** across the registered projects (`~/.kata/projects.json`):
+   trackers (the owner's replies, reopened and dropped items), git logs
+   (`Learned:` commits, reverts, fix after fix), agent transcripts
+   (`~/.claude/projects`, `~/.codex/sessions`), memory folders, and every
+   instruction file with its size.
+2. **Measure**, and append one entry to `~/.kata/vitals.json`, counts only:
+   the model, words always loaded, the owner's replies, short replies and bare
+   "ok"s, corrections per closed item, reopen rate, instruction sizes.
+3. **Find**, removals first:
+   - rules no longer needed: never relevant, contradicted, or whose reason is
+     gone. After a model change, rules whose reason is about the model are
+     retired on trial: removed, and restored with a `Learned:` commit if the
+     mistake comes back;
+   - prose rules that could be a check, a script, or a removed cause;
+   - the same correction in two or more projects: one line for the owner's
+     file or `KATA.md`, and the project copies deleted;
+   - asking too much (questions approved unchanged) or too little
+     (corrections after decisions taken alone);
+   - files over budget: `KATA.md` 650 words, the owner's file 250, each skill
+     as `tests/test_budget.py` says, a project's instruction file 200 lines.
+4. **Act.** Inside a project, apply what can be undone, commit it as
+   `Learned: …`, and leave a done item in its tracker. Changes to the owner's
+   file, `KATA.md` or a Kata skill are proposals: items asking the owner, in
+   Kata Engineering's own tracker, each saying what it removes as well as what
+   it adds.
