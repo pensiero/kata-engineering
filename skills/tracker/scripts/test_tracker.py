@@ -623,6 +623,27 @@ class Brief(unittest.TestCase):
             self.assertIn("Demo · Plan (TRACKER.json)", out.getvalue())
             self.assertNotIn("Review", out.getvalue())
 
+    def test_brief_as_a_hook_is_silent_without_a_tracker_and_json_with_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            cwd = os.getcwd()
+            os.chdir(d)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(tracker.main(["brief", "--hook"]), 0)
+                self.assertEqual(out.getvalue(), "")
+                tracker.save(Path(d) / "TRACKER.json", sample())
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(tracker.main(["brief", "--hook"]), 0)
+                context = json.loads(out.getvalue())["hookSpecificOutput"]
+                self.assertEqual(context["hookEventName"], "SessionStart")
+                self.assertIn("Demo · Plan (TRACKER.json)", context["additionalContext"])
+                (Path(d) / "TRACKER.json").write_text("{not json")
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(tracker.main(["brief", "--hook"]), 0)
+                self.assertIn("could not be read", json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"])
+            finally:
+                os.chdir(cwd)
+
     def test_brief_rebuilds_a_missing_or_stale_page_and_leaves_a_current_one(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "TRACKER.json"

@@ -1,123 +1,37 @@
 ---
 name: kata-init
-description: Initialize this computer with the Kata Engineering framework for Codex and/or Claude.
+description: Set up or refresh Kata Engineering on this computer for Claude Code and Codex — skill links, the always-on Kata and owner files, and the tracker's session-start hook. Use after cloning or pulling this repository, or after editing KATA.md or the owner's file.
 ---
 
-# Skill: kata-init
+# kata-init
 
-Initialize this computer with the Kata Engineering framework for Codex and/or Claude.
+Run from this repository's root: `KATA_HOME="$(pwd -P)"`, the folder holding
+`KATA.md` and `skills/`. Configure Claude if `~/.claude` exists, Codex if
+`~/.codex` exists, or only the agent the user names. Use absolute paths.
 
-## Usage
+1. **Skills.** Link every `skills/*/` into `<agent>/skills/<name>`
+   (`ln -sfn`). Remove links there that point into this repository and no
+   longer resolve. Where a real folder stands in the way, move it to
+   `<agent>/backups/<name>-<timestamp>` first. Check with `file`, not `ls`:
+   Finder aliases look like folders and agents do not follow them.
+2. **Always-on text**: `KATA.md`, and `~/.kata/OWNER.md` when it exists (the
+   owner's private file: what only they can tell an agent).
+   - Claude: `~/.claude/CLAUDE.md` holds `@$KATA_HOME/KATA.md` and
+     `@$HOME/.kata/OWNER.md`, once each.
+   - Codex does not reliably resolve `@` lines: `~/.codex/AGENTS.md` holds the
+     two files' text between `<!-- BEGIN KATA -->` and `<!-- END KATA -->`,
+     replaced on every run.
+   - Touch nothing else in those files.
+3. **Session-start hook**: the command
+   `python3 $KATA_HOME/skills/tracker/scripts/tracker.py brief --hook`, on
+   `SessionStart`, in `~/.claude/settings.json` and `~/.codex/hooks.json`. It
+   gives the agent the tracker's brief where there is one, and says nothing
+   elsewhere. Merge with the hooks already there; keep one such entry,
+   updated if the path changed.
+4. **Old wiring**: remove `@…/AGENTS-patch.md` lines and blocks between
+   `<!-- BEGIN KATA ENGINEERING` and `<!-- END KATA ENGINEERING -->`.
+5. **Report**: the agents configured, links made or pruned, files changed,
+   backups.
 
-Invoke from the cloned `kata-engineering` repository:
-
-```
-/kata-init
-```
-
-If the user names a specific agent, configure only that agent. Otherwise,
-configure every supported agent that appears to be installed on the machine.
-
----
-
-## Supported Agents
-
-| Agent | Global skills directory | Global instruction file (legacy cleanup only) |
-|---|---|---|
-| Codex | `~/.codex/skills` | `~/.codex/AGENTS.md` |
-| Claude | `~/.claude/skills` | `~/.claude/CLAUDE.md` |
-
-Setup is symlinks only — global instruction files are never patched. Skills
-route themselves through their descriptions and point to the central `rules/`.
-Every skill directory under `skills/` is symlinked into each agent's global
-skills directory under its own name.
-
-Do not copy Kata skills or rules into individual projects. Global symlinks make
-every project read the latest version from this repository.
-
----
-
-## Execution
-
-### Step 1 - Resolve source root
-
-Resolve the Kata Engineering repository root dynamically. Use the current
-working directory when it is the repository root; otherwise locate the nearest
-parent directory containing both `skills/` and `rules/`.
-
-In shell examples, use:
-
-```bash
-KATA_ENGINEERING_HOME="$(pwd -P)"
-```
-
-Do not hardcode user-specific absolute paths in reusable repo instructions.
-
-### Step 2 - Select target agents
-
-Configure:
-
-- Codex if the user requested Codex or `~/.codex` exists
-- Claude if the user requested Claude or `~/.claude` exists
-- both if both global directories exist
-
-If neither agent directory exists and the user did not specify an agent, ask
-which agent to configure.
-
-### Step 3 - Create skill symlinks
-
-For each selected agent, create its global skills directory if needed.
-
-For each selected agent (`<dir>` is `~/.codex` or `~/.claude`):
-
-```bash
-mkdir -p <dir>/skills
-for s in "$KATA_ENGINEERING_HOME"/skills/*/; do
-  ln -sfn "${s%/}" <dir>/skills/"$(basename "$s")"
-done
-```
-
-Every skill in the repository is linked — new skills added to the repository
-are picked up on the next `kata-init` run. Verify with `file`, not `ls`:
-macOS Finder aliases look like files and are not followed by agents.
-
-If a destination already exists as a real file or directory (not a symlink),
-move it to a timestamped backup under the agent's backup directory before
-creating the symlink:
-
-- Codex backups: `~/.codex/backups/`
-- Claude backups: `~/.claude/backups/`
-
-Do not delete existing user content.
-
-### Step 4 - Clean up legacy wiring
-
-Earlier versions of Kata Engineering patched global instruction files with an
-`AGENTS-patch.md` routing section. That file no longer exists — skills route
-themselves. If present, remove these leftovers:
-
-- In `~/.claude/CLAUDE.md`: any `@.../kata-engineering/AGENTS-patch.md` include line
-- In `~/.codex/AGENTS.md`: any block between `<!-- BEGIN KATA ENGINEERING ... -->`
-  and `<!-- END KATA ENGINEERING -->` markers, and any bare
-  `@.../kata-engineering/AGENTS-patch.md` line
-
-Remove only the Kata leftovers. Preserve all other content in those files.
-
-### Step 5 - Report
-
-Print a summary:
-
-- Which agents were configured
-- Which skill symlinks were created or refreshed
-- Which existing directories were backed up, if any
-- Which legacy wiring was removed from global instruction files, if any
-
----
-
-## Notes
-
-- Project-level `AGENTS.md` and `CLAUDE.md` files should stay focused on
-  project-specific constraints.
-- Skills resolve `rules/` from the Kata Engineering repository root (two
-  levels above their real, symlink-resolved location), so projects do not
-  need local copies of `rules/`.
+Never copy Kata files into a project: every project reads this repository
+through the links, so an edit here reaches all of them.

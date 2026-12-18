@@ -8,7 +8,7 @@ to read or write it — any agent can edit the JSON by hand and run `check`.
     tracker.py new     PATH [--title T] [--summary S]   # default: the folder's name, its README's opening
     tracker.py check   PATH
     tracker.py build   PATH                  # check, date what closed, then write PATH's page
-    tracker.py brief   [PATH]                # what needs the agent, in a few lines; refreshes a stale page
+    tracker.py brief   [PATH] [--hook]       # what needs the agent, in a few lines; refreshes a stale page
     tracker.py survey  PATH                  # every to-do and item in progress, a few lines each
     tracker.py show    PATH ID               # one item in full
     tracker.py render  PATH [--status todo]
@@ -17,7 +17,9 @@ to read or write it — any agent can edit the JSON by hand and run `check`.
 
 A reply addressed to "new" ("[new] …") is a new item from the owner: it is
 added as a `todo`, last, for the agent to title and place.
-`brief` without a PATH reads TRACKER.json in the current directory.
+`brief` without a PATH reads TRACKER.json in the current directory; with
+`--hook` it prints it as a session-start hook's JSON context, and nothing
+where there is no tracker.
 
 The owner's actions (add, edit, delete, promote, demote, archive, move, reply,
 edit_reply, delete_reply, reopen, edit_tracker) are functions here too, for the
@@ -37,6 +39,8 @@ import re
 import sys
 import tempfile
 import calendar
+import contextlib
+import io
 from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
@@ -1281,6 +1285,27 @@ def about_of(folder):
     return ""
 
 
+# ---------------------------------------------------------------- hook
+
+def hook_brief(path=None):
+    """The brief as a session-start hook gives it to Claude Code and Codex:
+    JSON context, nothing at all where there is no tracker, and never a
+    failure that would stop the session."""
+    paths = [Path(path)] if path else found_trackers()
+    if not paths:
+        return 0
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            for p in paths:
+                main(["brief", str(p)])
+    except (Exception, SystemExit) as e:
+        out.write(f"{paths[0]} could not be read: {e}\n")
+    text = "The tracker's brief (from the session-start hook):\n" + out.getvalue()
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}))
+    return 0
+
+
 # ---------------------------------------------------------------- cli
 
 def main(argv=None):
@@ -1290,6 +1315,7 @@ def main(argv=None):
     a = sub.add_parser("check");  a.add_argument("path")
     a = sub.add_parser("build");  a.add_argument("path")
     a = sub.add_parser("brief");  a.add_argument("path", nargs="?")
+    a.add_argument("--hook", action="store_true", help="as a session-start hook: JSON context, silent with no tracker")
     a = sub.add_parser("survey"); a.add_argument("path")
     a = sub.add_parser("show");   a.add_argument("path"); a.add_argument("id")
     a = sub.add_parser("render"); a.add_argument("path"); a.add_argument("--status")
@@ -1309,6 +1335,9 @@ def main(argv=None):
         save(args.path, t)
         print(f"Created {args.path} and {write_page(args.path, t)}.")
         return 0
+
+    if args.cmd == "brief" and args.hook:
+        return hook_brief(args.path)
 
     if args.cmd == "brief" and not args.path:
         paths = found_trackers()
