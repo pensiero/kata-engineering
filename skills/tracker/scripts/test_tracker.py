@@ -60,6 +60,19 @@ class Check(unittest.TestCase):
             self.assertLessEqual(len(about), tracker.MAX_SUMMARY)
             self.assertTrue(about.endswith("."))
 
+    def test_a_question_may_say_how_it_is_put(self):
+        t = sample()
+        t["items"][1]["thread"][0]["form"] = "open"
+        self.assertEqual(tracker.problems(t), [])
+        self.assertEqual(tracker.ask_form(t["items"][1]), "open")
+        self.assertIn("Blue or green? · their view before yours", tracker.brief(t, "TRACKER.json"))
+        del t["items"][1]["thread"][0]["form"]
+        self.assertEqual(tracker.ask_form(t["items"][1]), "approve")
+        for bad in ({"by": "agent", "at": "2026-10-04T10:00:00+00:00", "text": "Done.", "form": "why"},
+                    {"by": "agent", "at": "2026-10-04T10:00:00+00:00", "ask": "Which?", "form": "maybe"}):
+            t["items"][0]["thread"] = [bad]
+            self.assertTrue(any("'form'" in p for p in tracker.problems(t)), bad)
+
     def test_closed_needs_an_outcome(self):
         t = sample()
         t["items"][0]["status"] = "done"

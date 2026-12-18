@@ -29,6 +29,13 @@
     const t = talk(it), last = t[t.length - 1];
     return last && last.by === "agent" && last.ask ? String(last.ask).trim() : "";
   };
+  /* How the question waiting on the owner is put (tracker.py FORMS): "approve"
+     (the default, one click), "why" (their reason in a line, no Approve) or
+     "open" (their view first: the agent's stays folded, no Approve). */
+  window.askFormOf = function (it) {
+    const t = talk(it), last = t[t.length - 1];
+    return window.askOf(it) ? (last.form || "approve") : "";
+  };
   /* Waiting on the owner: an open item whose last word is the agent's question, or a to-do of theirs. */
   window.needsYou = (it) => (it.status === "todo" || it.status === "doing") && !it.unread && (it.for === "me" || !!window.askOf(it));
 
@@ -172,7 +179,7 @@
 
   // ------------------------------------------------------------ a card's parts
 
-  const PART_ICON = { Context: "context", "You asked": "context", "Yours to do": "you", Plan: "plan", "Plan document": "doc", "What was done": "done",
+  const PART_ICON = { Context: "context", "You asked": "context", "Yours to do": "you", Plan: "plan", "The agent's view": "agent", "Plan document": "doc", "What was done": "done",
     "Why not": "dropped", Progress: "progress", "Waits for": "waits" };
   /* A part's label, with its icon. */
   window.partLabel = function (label, tag) {
@@ -453,7 +460,9 @@
     const lastTurn = turns[turns.length - 1], anyFresh = turns.some((t) => t.fresh);
     /* Open by itself when it holds what the top does not say: something new,
        what came before a question, or the owner's own last word. */
-    const open = ch ? turns.some((t) => t.fresh && t.toRead) : window.needsYou(it) && !!window.askOf(it) && lastTurn.toRead;
+    /* An open question keeps the agent's view out of sight until the owner opens it. */
+    const open = window.needsYou(it) && window.askFormOf(it) === "open" ? false
+      : ch ? turns.some((t) => t.fresh && t.toRead) : window.needsYou(it) && !!window.askOf(it) && lastTurn.toRead;
     const waiting = !over && said_.length > 0 && said_[said_.length - 1].by === "owner";
     const list = (t) => { const ol = el("ol", "timeline"); ol.append(...t.nodes); return ol; };
     const sum = (t) => [t.quote && "“" + (t.quote.length > 70 ? t.quote.slice(0, 69).trimEnd() + "…" : t.quote) + "”", ...new Set(t.heads)].filter(Boolean).join(" · ");
@@ -504,7 +513,14 @@
       top(withIcon("asks", ASKS[it.kind] || "Agent asks"), "", "asking");
       const q = window.markdown(above.ask, "text"); q.classList.add("q");
       now.append(q);
-      if (above.text) now.append(window.markdown(above.text, "text"));
+      /* An open question asks for the owner's view first: the agent's, and its plan, stay folded. */
+      const openForm = window.askFormOf(it) === "open", plan = String(it.plan || "").trim();
+      if (openForm && (above.text || plan)) {
+        now.append(fold("view", window.partLabel("The agent's view"), "Read it after you have answered",
+          [above.text && window.markdown(above.text, "text"), plan && window.partLabel("Plan"), plan && window.markdown(plan, "text")].filter(Boolean), false, opts));
+        used = "plan";
+      }
+      else if (above.text) now.append(window.markdown(above.text, "text"));
       if (opts.answer) now.append(opts.answer);
     }
     else if (it.for === "me" && !over && context) { used = "context"; top("Yours to do", context, "asking"); }

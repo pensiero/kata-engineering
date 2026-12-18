@@ -19,7 +19,7 @@ BUDGETS = {
     "skills/project-kickoff/reference/knowledge-base.md": 500,
     "skills/research/SKILL.md": 600,
     "skills/review/SKILL.md": 700,
-    "skills/tracker/SKILL.md": 1700,
+    "skills/tracker/SKILL.md": 1200,
     "skills/tracker/reference/schema.md": 2250,
 }
 

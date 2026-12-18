@@ -52,6 +52,8 @@ KINDS = ("task", "decision", "check")
 FOR = ("agent", "me")
 AUTHORS = ("owner", "agent")
 LABELS = ("found", "decided", "did")   # what an agent entry may say it is
+FORMS = ("approve", "why", "open")      # how a question is put to the owner; approve is the default
+FORM_NOTE = {"why": "their reason in a line", "open": "their view before yours"}
 MOVED = ("findings", "question", "decision")   # schema 4's card parts, now entries in the conversation
 MAX_TITLE = 60        # the project's name: "Compass Charts"
 MAX_SUMMARY = 240     # what the project is, in a sentence or two
@@ -334,6 +336,8 @@ def entry_problem(m):
         return f"an entry's 'label' is one of {', '.join(LABELS)}."
     if "ask" in m and (not isinstance(m["ask"], str) or "\n" in m["ask"].strip()):
         return "an entry's 'ask' is the question, on one line."
+    if "form" in m and ("ask" not in m or m["form"] not in FORMS):
+        return f"'form' is how an entry's 'ask' is put: one of {', '.join(FORMS)}."
     if "session" in m and (m["by"] == "owner" or not isinstance(m["session"], str)):
         return "'session' is the id of the agent's session that wrote the entry, on the agent's entries."
     return ""
@@ -368,6 +372,14 @@ def ask(it):
     said_ = talk(it)
     last = said_[-1] if said_ else {}
     return str(last.get("ask") or "").strip() if last.get("by") == "agent" else ""
+
+
+def ask_form(it):
+    """How the question waiting on the owner is put: approve (the default),
+    why or open."""
+    said_ = talk(it)
+    last = said_[-1] if said_ else {}
+    return last.get("form") or "approve" if ask(it) else ""
 
 
 def decided(it):
@@ -1186,7 +1198,7 @@ def brief(t, source):
          lambda i: "new: " + clip(said(i)) if i.get("fresh") or not talk(i)
          else clip(i["title"], 40) + f" · {talk(i)[-1]['by']}: " + clip(talk(i)[-1].get("text") or talk(i)[-1].get("ask") or "", 50)),
         ("Waiting on the owner", [i for i in agents if needs_you(i)], BRIEF_LIST,
-         lambda i: clip(ask(i) or i["title"])),
+         lambda i: clip(ask(i) or i["title"]) + (f" · {FORM_NOTE[ask_form(i)]}" if ask_form(i) in FORM_NOTE else "")),
         ("Next to do", [i for i in agents if i["status"] == "todo" and not pending(i) and not needs_you(i)], BRIEF_LIST,
          lambda i: clip(i["title"]) + (" · blocked by " + ", ".join(i["blocked_by"]) if i.get("blocked_by") else "")),
         ("In progress", [i for i in agents if i["status"] == "doing" and not pending(i) and not needs_you(i)], BRIEF_LIST,

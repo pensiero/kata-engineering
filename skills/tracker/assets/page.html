@@ -227,17 +227,20 @@ function section(label, text, cls = "") {
 
 function replyBox(it) {
   let approve = null;
+  const form = it.for === "me" ? "" : askFormOf(it);
+  const asking = { approve: "Your answer", why: "Your answer, and what would make it wrong", open: "Your view, before reading the agent's" };
   const ta = el("textarea", { id: "reply-" + it.id, "aria-label": "Reply about " + it.title,
-    placeholder: needsYou(it) && it.for !== "me" ? "Your answer" : closed(it) ? "Why it should be reopened: a reply reopens it" : it.for === "me" ? "What you did, or a note" : "Reply",
+    placeholder: needsYou(it) && form ? asking[form] : closed(it) ? "Why it should be reopened: a reply reopens it" : it.for === "me" ? "What you did, or a note" : "Reply",
     oninput: (e) => {
       if (e.target.value.trim()) drafts[it.id] = { text: e.target.value }; else delete drafts[it.id];
       saveDrafts(); renderOutbox();
       if (approve) approve.hidden = !!e.target.value.trim();
     } });
   ta.value = (drafts[it.id] || {}).text || "";
-  if (!needsYou(it) || it.for === "me") return ta;
+  if (!needsYou(it) || form !== "approve") return ta;
   // An agent's question comes with its recommendation: while the box is empty, Approve puts yes to it in the
-  // reply, to copy with the rest. Once something is written, the reply is that.
+  // reply, to copy with the rest. Once something is written, the reply is that. A question put "why" or
+  // "open" (askFormOf, changes.js) wants the owner's own words, so it has no Approve.
   approve = el("button", { type: "button", class: "btn", title: "Replies “Yes, as you recommend”",
     onclick: () => { ta.value = "Yes, as you recommend."; ta.dispatchEvent(new Event("input")); } }, "Approve");
   approve.hidden = !!ta.value.trim();
